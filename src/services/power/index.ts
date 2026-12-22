@@ -14,6 +14,7 @@ import { buildEnvelopeDefinition, ROLE_SEPARATOR } from '../docusign/tabs';
 import { classifyError, FoliumError } from '../errors';
 import { createSigningRegistry } from '../registry';
 import type { CrmService, DirectoryService, DraftStore, FeedbackStore, IncomingFile, PacketStore, RequestStore, Services, SigningProvider, TemplateLibrary } from '../types';
+import { checkDetails, checkMapping } from '../templateConflict';
 import { createUsageQueue } from '../usage';
 import { decodeChoices, encodeChoices } from './choices';
 import { CHOICES, DATAVERSE, ID_DOCUMENT_COLUMNS, SHAREPOINT, SIGNING_CONNECTIONS, CONNECTORS, USAGE_EVENT_OPTIONS, type SigningConnection } from './config';
@@ -337,6 +338,8 @@ export function createPowerServices(): Services {
   };
 
   // ---------------------------------------------------------------- Templates
+  /** Who's signed in, for a template's "last changed by". */
+  const myName = () => getContext().then((c) => c.user.fullName, () => undefined);
   const templates: TemplateLibrary = {
     async list() {
       const rows = unwrap(await client.retrieveMultipleRecordsAsync<{ ev_formtemplateid: string; ev_payload: string }>(DATAVERSE.formTemplate, {}), 'Load templates');
@@ -368,17 +371,23 @@ export function createPowerServices(): Services {
           }),
         );
     },
-    async saveMapping(id, mapping: TemplateMapping) {
+    // The SDK always sends `If-Match: *`, so Dataverse can't refuse a stale write itself.
+    // Reading the row just before writing it leaves only the moment between the two.
+    async saveMapping(id, mapping: TemplateMapping, base) {
+      const modifiedBy = await myName();
       const t = (await templates.list()).find((x) => x.id === id);
       if (!t) throw new Error('Template not found');
-      const next = { ...t, mapping, status: t.status === 'Needs mapping' && mapping.fields.length ? ('Draft' as const) : t.status, modifiedOn: new Date().toISOString() };
+      checkMapping(t, mapping, base);
+      const next = { ...t, mapping, modifiedBy: modifiedBy ?? t.modifiedBy, status: t.status === 'Needs mapping' && mapping.fields.length ? ('Draft' as const) : t.status, modifiedOn: new Date().toISOString() };
       unwrap(await client.updateRecordAsync(DATAVERSE.formTemplate, id, { ev_payload: JSON.stringify(next), ev_status: next.status }), 'Save mapping');
       return next;
     },
-    async saveDetails(id, details) {
+    async saveDetails(id, details, base) {
+      const modifiedBy = await myName();
       const t = (await templates.list()).find((x) => x.id === id);
       if (!t) throw new Error('Template not found');
-      const next: FormTemplate = { ...t, states: details.states?.length ? details.states : undefined, variantGroup: details.variantGroup?.trim() || undefined, firmId: 'firmId' in details ? details.firmId || undefined : t.firmId, modifiedOn: new Date().toISOString() };
+      checkDetails(t, details, base);
+      const next: FormTemplate = { ...t, modifiedBy: modifiedBy ?? t.modifiedBy, states: details.states?.length ? details.states : undefined, variantGroup: details.variantGroup?.trim() || undefined, firmId: 'firmId' in details ? details.firmId || undefined : t.firmId, modifiedOn: new Date().toISOString() };
       unwrap(await client.updateRecordAsync(DATAVERSE.formTemplate, id, { ev_payload: JSON.stringify(next) }), 'Save details');
       return next;
     },

@@ -11,6 +11,8 @@ Use Everence's publisher prefix if it isn't `ev_`, and change `src/services/powe
 | ev_status | Choice | Draft · Needs mapping · Live · Retired |
 | ev_payload | Multiline | `FormTemplate` JSON incl. mapping (fields, signers, placements, checks, and `pageText`: the words on a scan's pages, for screen readers), revision, effective date, SharePoint item ID, supersedes, `issuer` (matched to firm profiles), `firmId` (the firm profile an Admin chose when the issuer doesn't settle it) |
 
+Two admins can have the same template open. Saving a mapping or details reads the row again first and stops if someone else has changed that part since (`services/templateConflict.ts`). The SDK can't send a row version, so two saves in the same instant can still overwrite.
+
 ## ev_signaturerequest — one row per packet
 
 | Column | Type | Notes |

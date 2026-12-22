@@ -39,10 +39,14 @@ export interface TemplateLibrary {
   getPdf(template: FormTemplate): Promise<Uint8Array>;
   /** Files in the SharePoint library that don't have a template row yet ("New from Marketing"). */
   listIncoming(): Promise<IncomingFile[]>;
-  saveMapping(templateId: string, mapping: TemplateMapping): Promise<FormTemplate>;
+  /**
+   * `base`: the mapping the editor started from. Rejects with TemplateChangedError, writing
+   * nothing, when someone else has saved a different one since.
+   */
+  saveMapping(templateId: string, mapping: TemplateMapping, base: TemplateMapping): Promise<FormTemplate>;
   setStatus(templateId: string, status: FormTemplate['status'], effectiveDate?: string): Promise<FormTemplate>;
-  /** Where a form may be used: its approved states and the variant group of its state versions. */
-  saveDetails(templateId: string, details: TemplateDetails): Promise<FormTemplate>;
+  /** Where a form may be used: its approved states and the variant group of its state versions. `base` as for saveMapping. */
+  saveDetails(templateId: string, details: TemplateDetails, base: TemplateDetails): Promise<FormTemplate>;
   /** Create a template row for an incoming file (optionally as a new revision of an existing form). */
   register(file: IncomingFile, init: Partial<FormTemplate>): Promise<FormTemplate>;
 }

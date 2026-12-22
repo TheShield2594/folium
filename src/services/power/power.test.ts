@@ -24,6 +24,8 @@ const deletedFiles: string[] = [];
 const docuSignCalls: { operationName: string; parameters: Record<string, unknown> }[] = [];
 /** `ev_foliumprofile` rows by ID, and `systemuser` rows (as Dataverse returns them). */
 const profileRows: Record<string, Record<string, unknown>> = {};
+/** `ev_formtemplate` rows, by ID. */
+const templateRows: Record<string, Record<string, unknown>> = {};
 const systemUserRows: Record<string, unknown>[] = [];
 /** The values an OData filter compares `col` to with `eq`. */
 const eqValues = (filter: string | undefined, col: string) => [...(filter ?? '').matchAll(new RegExp(`${col} eq '?([^' )]+)'?`, 'g'))].map((m) => m[1].toLowerCase());
@@ -42,6 +44,7 @@ vi.mock('@microsoft/power-apps/data', () => ({
         return ok(Object.values(settingRows).filter((r) => match(String(r.ev_name))));
       }
       if (table === 'ev_foliumprofiles') return ok(Object.values(profileRows));
+      if (table === 'ev_formtemplates') return ok(Object.values(templateRows).map((x) => ({ ...x })));
       if (table === 'ev_foliumgroups') return ok([]);
       if (table === 'systemusers') {
         const f = opts?.filter;
@@ -78,6 +81,7 @@ vi.mock('@microsoft/power-apps/data', () => ({
     updateRecordAsync: async (table: string, id: string, data: Record<string, unknown>) => {
       updates.push({ table, id, data });
       if (settingRows[id]) return (settingRows[id] = { ...settingRows[id], ...data }), ok({});
+      if (templateRows[id]) return (templateRows[id] = { ...templateRows[id], ...data }), ok({});
       if (profileRows[id]) return (profileRows[id] = { ...profileRows[id], ...data }), ok({});
       const next = { ...rows[id], ...data };
       next[`familystatuscode${FORMATTED}`] = { 1: 'Single', 2: 'Married', 3: 'Divorced', 4: 'Widowed' }[data.familystatuscode as number];
@@ -88,6 +92,7 @@ vi.mock('@microsoft/power-apps/data', () => ({
 }));
 
 const { createPowerServices } = await import('./index');
+const { detailsOf, TemplateChangedError } = await import('../templateConflict');
 const contactChoices = CHOICES.contact;
 
 beforeEach(() => {
@@ -155,6 +160,47 @@ describe('choice columns', () => {
     expect(decodeChoices({ familystatuscode: 'single' }, contactChoices, 'contact')).toEqual({ familystatuscode: 'single' });
     expect(() => encodeChoices({ familystatuscode: 'engaged' }, contactChoices, 'contact')).toThrow(/Marital status/);
     expect(encodeChoices({ firstname: 'Sam', unrecognisedChoices: {} }, contactChoices, 'contact')).toEqual({ firstname: 'Sam' });
+  });
+});
+
+describe('two admins on one template', () => {
+  const id = TEMPLATES[0].id;
+  const start = TEMPLATES[0].mapping;
+  const saved = () => JSON.parse(String(templateRows[id].ev_payload));
+  beforeEach(() => {
+    templateRows[id] = { ev_formtemplateid: id, ev_payload: JSON.stringify(TEMPLATES[0]) };
+  });
+
+  it('refuses a mapping save from an older copy, and writes nothing', async () => {
+    const { templates } = createPowerServices();
+    const theirs = { ...start, pageText: { 1: 'Typed by someone else' } };
+    expect((await templates.saveMapping(id, theirs, start)).modifiedBy).toBe('Taylor Brenneman');
+    updates.length = 0;
+    const mine = { ...start, checks: [] };
+    const refused = await templates.saveMapping(id, mine, start).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(TemplateChangedError);
+    expect((refused as InstanceType<typeof TemplateChangedError>).current.mapping.pageText).toEqual({ 1: 'Typed by someone else' });
+    expect(updates).toEqual([]);
+    // Choosing to replace theirs, knowing what it is, goes through.
+    await templates.saveMapping(id, mine, theirs);
+    expect(saved().mapping.checks).toEqual([]);
+  });
+
+  it('lets a save through again when the first try landed but its reply was lost', async () => {
+    const { templates } = createPowerServices();
+    const mine = { ...start, pageText: { 1: 'Mine' } };
+    await templates.saveMapping(id, mine, start);
+    await expect(templates.saveMapping(id, mine, start)).resolves.toMatchObject({ id });
+  });
+
+  it('keeps a mapping and details saved by different people, and refuses stale details', async () => {
+    const { templates } = createPowerServices();
+    const was = detailsOf(TEMPLATES[0]);
+    await templates.saveDetails(id, { ...was, states: ['IN'] }, was);
+    await templates.saveMapping(id, { ...start, pageText: { 1: 'Mine' } }, start);
+    expect(saved()).toMatchObject({ states: ['IN'], mapping: { pageText: { 1: 'Mine' } } });
+    await expect(templates.saveDetails(id, { ...was, states: ['OH'] }, was)).rejects.toBeInstanceOf(TemplateChangedError);
+    expect(saved().states).toEqual(['IN']);
   });
 });
 

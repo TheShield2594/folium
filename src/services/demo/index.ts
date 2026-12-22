@@ -29,6 +29,7 @@ import type {
 import { createSigningRegistry } from '../registry';
 import { CLIENTS, DIRECTORY, FIRMS, GROUPS, NO_PROFILE_OPENS, seedAnnouncements, seedFeedback, seedPackets, seedRequests, TEMPLATES, USERS } from './seed';
 import { SPECS } from './specs';
+import { checkDetails, checkMapping } from '../templateConflict';
 import { createUsageQueue } from '../usage';
 import { seedUsage } from './usageSeed';
 
@@ -96,6 +97,16 @@ function load(): DemoState {
 }
 
 let state = load();
+// Templates saved in another tab show here too, as they would from Dataverse.
+if (typeof window !== 'undefined')
+  window.addEventListener('storage', (e) => {
+    if (e.key !== KEY || !e.newValue) return;
+    try {
+      state.templates = (JSON.parse(e.newValue) as typeof state).templates ?? state.templates;
+    } catch {
+      /* ignore */
+    }
+  });
 function persist() {
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
@@ -337,9 +348,10 @@ const templates: TemplateLibrary = {
     ];
     return files.filter((f) => !state.incomingDismissed.includes(f.itemId));
   },
-  async saveMapping(id, mapping) {
+  async saveMapping(id, mapping, base) {
     const t = state.templates.find((x) => x.id === id);
     if (!t) throw new Error('Template not found');
+    checkMapping(clone(t), mapping, base);
     t.mapping = clone(mapping);
     t.modifiedOn = new Date().toISOString();
     t.modifiedBy = me().fullname;
@@ -347,9 +359,10 @@ const templates: TemplateLibrary = {
     persist();
     return clone(t);
   },
-  async saveDetails(id, details) {
+  async saveDetails(id, details, base) {
     const t = state.templates.find((x) => x.id === id);
     if (!t) throw new Error('Template not found');
+    checkDetails(clone(t), details, base);
     t.states = details.states?.length ? [...details.states] : undefined;
     t.variantGroup = details.variantGroup?.trim() || undefined;
     if ('firmId' in details) t.firmId = details.firmId || undefined;

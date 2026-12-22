@@ -10,6 +10,7 @@ import { roleLabel } from '../../domain/signers';
 import type { Check, ClientRecord, Contact, DateLayout, FieldFormat, FieldLimits, FieldMapping, FormTemplate, Placement, PlacementType, TemplateMapping } from '../../domain/types';
 import { fillPdf } from '../../pdf/fill';
 import { useServices } from '../../services';
+import { detailsOf, TemplateChangedError } from '../../services/templateConflict';
 import { Toolbar } from '../../shell/Shell';
 import { useActingFor, useApp } from '../../state/store';
 import { Badge, Button, Empty, Field, IconButton, Segmented, Select, Sheet, TextArea, TextInput, downloadBytes, toast, TableScroll } from '../../ui/controls';
@@ -53,6 +54,10 @@ export function TemplateEditor() {
   const info = useInspection(template);
 
   const [mapping, setMapping] = useState<TemplateMapping>();
+  /** The saved mapping these edits started from. A save is refused if it's not what's saved any more. */
+  const [base, setBase] = useState<TemplateMapping>();
+  /** The template as someone else saved it, when that stopped a save. */
+  const [theirs, setTheirs] = useState<FormTemplate>();
   const [tab, setTab] = useState<Tab>('fields');
   const [sel, setSel] = useState<string>();
   const [selPlacement, setSelPlacement] = useState<number>();
@@ -85,7 +90,7 @@ export function TemplateEditor() {
   const templateId = template?.id;
   useEffect(() => {
     const t = useApp.getState().templates.find((x) => x.id === templateId);
-    if (t) setMapping(structuredClone(t.mapping));
+    if (t) (setMapping(structuredClone(t.mapping)), setBase(t.mapping));
   }, [templateId]);
 
   // Land on the reported field: Fields tab, every field shown, the row selected and in view.
@@ -105,7 +110,7 @@ export function TemplateEditor() {
     return diffRevision(previous?.mapping ?? (template.mapping.fields.length ? template.mapping : undefined), names);
   }, [info, template, previous, mapping?.fields]);
 
-  if (!template || !mapping) {
+  if (!template || !mapping || !base) {
     return (
       <>
         <Toolbar heading title="Template" back={{ label: 'Library', to: '/admin/templates' }} />
@@ -116,7 +121,7 @@ export function TemplateEditor() {
     );
   }
 
-  const dirty = JSON.stringify(mapping) !== JSON.stringify(template.mapping);
+  const dirty = JSON.stringify(mapping) !== JSON.stringify(base);
   const pdfNames = new Set(info?.fields.map((f) => f.name) ?? []);
   const unmappedInPdf = template.pdfKind === 'fillable' ? (info?.fields ?? []).filter((f) => !mapping.fields.some((m) => m.pdfField === f.name)) : [];
   const stale = template.pdfKind === 'fillable' && info ? mapping.fields.filter((m) => !pdfNames.has(m.pdfField)) : [];
@@ -142,18 +147,33 @@ export function TemplateEditor() {
     setMapping((m) => m && { ...m, fields: [...m.fields, ...unmappedInPdf.map((f): FieldMapping => ({ pdfField: f.name, source: 'advisor', required: false, label: prettifyFieldName(f.name), format: f.type === 'checkbox' ? 'checkbox' : undefined, limits: f.maxLength ? { maxLength: f.maxLength } : undefined }))] });
   }
 
-  async function save(status?: FormTemplate['status'], effectiveDate?: string) {
+  /** Resolves to whether it saved. `over`: replace this mapping, which someone else saved. */
+  async function save(status?: FormTemplate['status'], effectiveDate?: string, over?: TemplateMapping): Promise<boolean> {
     setBusy('save');
     try {
-      await services.templates.saveMapping(template!.id, { ...mapping!, revision: template!.revision, formNumber: template!.formNumber });
+      const saved = await services.templates.saveMapping(template!.id, { ...mapping!, revision: template!.revision, formNumber: template!.formNumber }, over ?? base!);
+      setBase(saved.mapping);
       if (status) await services.templates.setStatus(template!.id, status, effectiveDate);
       await refreshTemplates();
       toast.ok(status === 'Live' ? (effectiveDate && effectiveDate > new Date().toISOString().slice(0, 10) ? `Scheduled for ${new Date(effectiveDate + 'T00:00').toLocaleDateString()}` : 'Published. Advisors see it now.') : 'Mapping saved');
+      return true;
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not save');
+      if (e instanceof TemplateChangedError) setTheirs(e.current);
+      else toast.error(e instanceof Error ? e.message : 'Could not save');
+      return false;
     } finally {
       setBusy(undefined);
     }
+  }
+
+  /** Drop these edits for what someone else saved. */
+  async function takeTheirs(t: FormTemplate) {
+    setMapping(structuredClone(t.mapping));
+    setBase(t.mapping);
+    setSel(undefined);
+    setSelPlacement(undefined);
+    setPlacing(undefined);
+    await refreshTemplates().catch(() => undefined);
   }
 
   function onPageClick(page: number, x: number, y: number) {
@@ -506,13 +526,46 @@ export function TemplateEditor() {
           onAddText={() => (setPublishing(false), setTab('text'))}
           onClose={() => setPublishing(false)}
           onPublish={async (date) => {
-            await save('Live', date);
+            const saved = await save('Live', date);
             setPublishing(false);
-            navigate('/admin/templates');
+            // Not saved: stay, so the edits aren't lost.
+            if (saved) navigate('/admin/templates');
           }}
         />
       )}
+      {theirs && <ChangedSheet current={theirs} onClose={() => setTheirs(undefined)} onTheirs={() => void takeTheirs(theirs)} onMine={() => void save(undefined, undefined, theirs.mapping)} />}
     </>
+  );
+}
+
+/** Someone else saved this template first: the admin picks which version stands. */
+function ChangedSheet({ current, onClose, onTheirs, onMine }: { current: FormTemplate; onClose: () => void; onTheirs: () => void; onMine: () => void }) {
+  const at = new Date(current.modifiedOn);
+  return (
+    <Sheet
+      title="Changed by someone else"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="gray" onClick={onClose}>
+            Not now
+          </Button>
+          <Button variant="bordered" onClick={() => (onClose(), onMine())}>
+            Keep mine
+          </Button>
+          <Button variant="filled" onClick={() => (onClose(), onTheirs())}>
+            Open their version
+          </Button>
+        </>
+      }
+    >
+      <p>
+        This template was saved while you were editing it (last change: {current.modifiedBy}, {at.toLocaleDateString()} {at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}). Your changes haven’t been saved.
+      </p>
+      <p className="t-footnote c2" style={{ marginTop: 8 }}>
+        Keep mine replaces what they saved. Open their version drops your changes. To combine them, pick Not now and copy what you need first.
+      </p>
+    </Sheet>
   );
 }
 
@@ -1048,7 +1101,10 @@ function DetailsTab({ template, templates, onSaved }: { template: FormTemplate; 
   const firms = useApp((s) => s.firms);
   const [firmId, setFirmId] = useState(template.firmId && firms.some((f) => f.id === template.firmId) ? template.firmId : '');
   const [busy, setBusy] = useState(false);
-  const dirty = JSON.stringify(states) !== JSON.stringify(template.states ?? []) || group.trim() !== (template.variantGroup ?? '') || firmId !== (template.firmId ?? '');
+  /** The saved details these edits started from, and the template as someone else saved it when that stopped a save. */
+  const [base, setBase] = useState(() => detailsOf(template));
+  const [theirs, setTheirs] = useState<FormTemplate>();
+  const dirty = JSON.stringify(states) !== JSON.stringify(base.states ?? []) || group.trim() !== (base.variantGroup ?? '') || firmId !== (base.firmId ?? '');
   const byIssuer = firmFor({ ...template, firmId: undefined }, firms);
   const filling = firmFor({ ...template, firmId: firmId || undefined }, firms);
   const usesFirm = template.mapping.fields.some((m) => m.source.startsWith('firm.'));
@@ -1056,14 +1112,24 @@ function DetailsTab({ template, templates, onSaved }: { template: FormTemplate; 
   const groupsInUse = [...new Set(templates.map((t) => t.variantGroup).filter((g): g is string => !!g))].sort();
   const others = group.trim() ? templates.filter((t) => t.variantGroup === group.trim() && t.formNumber !== template.formNumber && t.status !== 'Retired') : [];
 
-  async function save() {
+  function takeTheirs(t: FormTemplate) {
+    setStates(t.states ?? []);
+    setGroup(t.variantGroup ?? '');
+    setFirmId(t.firmId && firms.some((f) => f.id === t.firmId) ? t.firmId : '');
+    setBase(detailsOf(t));
+    void onSaved().catch(() => undefined);
+  }
+
+  async function save(over?: FormTemplate) {
     setBusy(true);
     try {
-      await services.templates.saveDetails(template.id, { states, variantGroup: group.trim() || undefined, firmId: firmId || undefined });
+      const saved = await services.templates.saveDetails(template.id, { states, variantGroup: group.trim() || undefined, firmId: firmId || undefined }, over ? detailsOf(over) : base);
+      setBase(detailsOf(saved));
       await onSaved();
       toast.ok('Saved. Advisors see the change now.');
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not save');
+      if (e instanceof TemplateChangedError) setTheirs(e.current);
+      else toast.error(e instanceof Error ? e.message : 'Could not save');
     } finally {
       setBusy(false);
     }
@@ -1071,6 +1137,7 @@ function DetailsTab({ template, templates, onSaved }: { template: FormTemplate; 
 
   return (
     <section className="card card-pad stack-4" aria-label="Where it may be used">
+      {theirs && <ChangedSheet current={theirs} onClose={() => setTheirs(undefined)} onTheirs={() => takeTheirs(theirs)} onMine={() => void save(theirs)} />}
       <div className="stack">
         <h2 className="t-headline">Approved in</h2>
         <p className="t-footnote c3">Advisors can still find a form that isn’t approved in their client’s state, but it’s marked, and a packet with it can’t be sent.</p>
@@ -1133,7 +1200,7 @@ function DetailsTab({ template, templates, onSaved }: { template: FormTemplate; 
         </div>
       )}
       <div className="row" style={{ justifyContent: 'flex-end' }}>
-        <Button variant="filled" disabled={!dirty} busy={busy} onClick={save}>
+        <Button variant="filled" disabled={!dirty} busy={busy} onClick={() => void save()}>
           Save
         </Button>
       </div>
