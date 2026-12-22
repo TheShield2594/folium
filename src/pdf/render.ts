@@ -1,4 +1,5 @@
 import * as pdfjs from 'pdfjs-dist';
+import { joinLines, type TextLine } from './text';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -22,6 +23,20 @@ export function loadPdf(key: string, bytes: () => Promise<Uint8Array>): Promise<
 export function forgetPdf(key: string) {
   docs.get(key)?.then((d) => d.destroy()).catch(() => undefined);
   docs.delete(key);
+}
+
+/** The text printed on a page (not its fields' values), as lines in reading order. Empty for a scan. */
+export async function pageText(doc: pdfjs.PDFDocumentProxy, pageNumber: number): Promise<TextLine[]> {
+  const page = await doc.getPage(pageNumber);
+  const vp = page.getViewport({ scale: 1 });
+  const { items } = await page.getTextContent();
+  return joinLines(
+    items.flatMap((it) => {
+      if (!('str' in it) || !it.str.trim()) return [];
+      const [x, baseline] = vp.convertToViewportPoint(it.transform[4], it.transform[5]);
+      return [{ text: it.str, x, y: baseline - it.height, width: it.width, height: it.height }];
+    }),
+  );
 }
 
 const active = new WeakMap<HTMLCanvasElement, pdfjs.RenderTask>();

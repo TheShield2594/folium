@@ -556,6 +556,11 @@ describe('revisions', () => {
     expect(next.fields.find((f) => f.pdfField === 'Owner_FullName')!.source).toBe('contact.fullname');
   });
 
+  it('leaves typed page text with the revision it describes', () => {
+    const prev = { ...tpl('tpl-px305-0825').mapping, pageText: { 1: 'What the old form said' } };
+    expect(carryForward(prev, diffRevision(prev, ['Acct_Number']), '10/2026', 'PX-305').pageText).toBeUndefined();
+  });
+
   it('keeps check rules pointing at a renamed field', () => {
     const prev = { ...tpl('tpl-px305-0825').mapping, checks: [{ type: 'requiredIf' as const, field: 'Owner_Name_Full', when: 'contact.familystatuscode == married' }] };
     const rows = diffRevision(prev, ['Owner_FullName', 'Acct_Number']);

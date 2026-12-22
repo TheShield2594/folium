@@ -402,7 +402,10 @@ export function SendScreen() {
                   const bad = problems.filter((p) => p.role === s.role);
                   return (
                     <div key={s.role} className="signer">
-                      <span className="order" aria-label={`Signs ${anyOrder ? 'in any order' : `in position ${s.order}`}`}>{anyOrder ? <Icon name="dot" size={14} /> : s.order}</span>
+                      <span className="order">
+                        <span className="sr-only">Signs {anyOrder ? 'in any order' : `in position ${s.order}`}</span>
+                        <span aria-hidden="true">{anyOrder ? <Icon name="dot" size={14} /> : s.order}</span>
+                      </span>
                       <div className="stack" style={{ gap: 6 }}>
                         <div className="row">
                           <Avatar name={s.name || roleLabel(s.role)} size={26} alt={s.role !== 'Owner'} />

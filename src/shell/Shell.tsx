@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { EverenceBrandmark } from '../brand/EverenceBrandmark';
 import { canOpenReports } from '../domain/reports';
@@ -44,6 +45,7 @@ export function Sidebar() {
   const requests = useApp((s) => s.requests);
   const packet = useApp((s) => s.packet);
   const setActingFor = useApp((s) => s.setActingFor);
+  const setSidebar = useApp((s) => s.setSidebar);
   const actingFor = useActingFor();
   const services = useServices();
   const [picking, setPicking] = useState(false);
@@ -58,7 +60,7 @@ export function Sidebar() {
   const picker = me?.role === 'Assistant' || canAct.length > 1;
 
   return (
-    <nav className="sidebar" aria-label="Folium">
+    <nav id="sidebar" className="sidebar" aria-label="Folium" tabIndex={-1}>
       <div className="sidebar-head">
         <EverenceBrandmark />
         <div className="product-name">
@@ -185,7 +187,7 @@ export function Sidebar() {
           <div className="t-callout ellipsis" style={{ fontWeight: 600 }}>{me?.fullname}</div>
           <div className="t-footnote c3 ellipsis">{me?.role === 'Assistant' ? `Assistant · for ${actingFor?.fullname ?? '—'}` : me?.role === 'Admin' ? 'Administrator' : me?.title}</div>
         </div>
-        <IconButton icon="gear" label="Settings" onClick={() => navigate('/settings')} />
+        <IconButton icon="gear" label="Settings" onClick={() => (setSidebar(false), navigate('/settings'))} />
       </div>
 
       {picking && <ContactPicker onClose={() => setPicking(false)} />}
@@ -193,9 +195,11 @@ export function Sidebar() {
   );
 }
 
-/** A screen's top bar: title, back link, its actions and search. Also names the browser tab. */
-export function Toolbar({ title, subtitle, children, back }: { title?: ReactNode; subtitle?: ReactNode; children?: ReactNode; back?: { label: string; to: string } }) {
+/** A screen's top bar: title, back link, its actions and search. Also names the browser tab.
+ * `heading`: the screen has no h1 of its own, so the title is it. */
+export function Toolbar({ title, subtitle, children, back, heading }: { title?: ReactNode; subtitle?: ReactNode; children?: ReactNode; back?: { label: string; to: string }; heading?: boolean }) {
   const setSidebar = useApp((s) => s.setSidebar);
+  const sidebarOpen = useApp((s) => s.sidebarOpen);
   const setPalette = useApp((s) => s.setPalette);
   const navigate = useNavigate();
   // Each screen names the browser tab, so the page title says where you are (WCAG 2.4.2).
@@ -204,7 +208,7 @@ export function Toolbar({ title, subtitle, children, back }: { title?: ReactNode
   }, [title]);
   return (
     <header className="toolbar">
-      <IconButton icon="sidebar" label="Show sidebar" className="only-compact" onClick={() => setSidebar(true)} />
+      <IconButton icon="sidebar" label="Show sidebar" className="only-compact" aria-expanded={sidebarOpen} aria-controls="sidebar" data-sidebar-toggle onClick={() => setSidebar(true)} />
       {back && (
         <button className="btn btn-plain" onClick={() => navigate(back.to)} style={{ paddingLeft: 4 }}>
           <Icon name="chevronLeft" size={18} />
@@ -212,7 +216,7 @@ export function Toolbar({ title, subtitle, children, back }: { title?: ReactNode
         </button>
       )}
       <div className="grow" style={{ minWidth: 0 }}>
-        {title && <div className="toolbar-title">{title}</div>}
+        {title && (heading ? <h1 className="toolbar-title">{title}</h1> : <div className="toolbar-title">{title}</div>)}
         {subtitle && <div className="toolbar-sub ellipsis">{subtitle}</div>}
       </div>
       {children}
@@ -224,6 +228,19 @@ export function Toolbar({ title, subtitle, children, back }: { title?: ReactNode
     </header>
   );
 }
+
+/** Whether the window is narrow enough that the sidebar is a drawer over the screen (base.css). */
+function useCompact() {
+  const [compact, setCompact] = useState(() => window.matchMedia(COMPACT).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(COMPACT);
+    const on = () => setCompact(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return compact;
+}
+const COMPACT = '(max-width: 860px)';
 
 /** The window: sidebar, banners, the current screen in `main`, a skip link, and focus moved to each new screen. */
 export function Shell({ children }: { children: ReactNode }) {
@@ -248,20 +265,50 @@ export function Shell({ children }: { children: ReactNode }) {
   const firstPath = useRef(true);
   useEffect(() => {
     document.querySelector('.scroll')?.scrollTo({ top: 0 });
+    main.current?.scrollTo({ top: 0 }); // short windows scroll the whole screen
     // A new screen takes focus, so keyboard and screen-reader users start at its top
     // instead of back in the sidebar. A screen that focuses a field itself goes after this.
     if (firstPath.current) firstPath.current = false;
-    else if (!main.current?.contains(document.activeElement)) main.current?.focus({ preventScroll: true });
-  }, [location.pathname]);
+    else {
+      // However it got here (the search palette too), the drawer closes; the effect below then moves focus.
+      setSidebar(false);
+      if (!main.current?.contains(document.activeElement)) main.current?.focus({ preventScroll: true });
+    }
+  }, [location.pathname, setSidebar]);
+
+  // As a drawer, the open sidebar takes focus and the screen behind it is inert. Escape or
+  // the scrim closes it and goes back to its button; a link goes on to its screen.
+  const drawer = useCompact() && sidebarOpen;
+  const wasDrawer = useRef(false);
+  useEffect(() => {
+    const nav = document.getElementById('sidebar');
+    if (!drawer) {
+      if (wasDrawer.current && (nav?.contains(document.activeElement) || document.activeElement === document.body)) main.current?.focus({ preventScroll: true });
+      wasDrawer.current = false;
+      return;
+    }
+    wasDrawer.current = true;
+    nav?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && nav?.contains(e.target as Node)) closeDrawer();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drawer]);
+  function closeDrawer() {
+    // Render now, so the screen is no longer inert when its button takes focus.
+    flushSync(() => setSidebar(false));
+    main.current?.querySelector<HTMLElement>('[data-sidebar-toggle]')?.focus();
+  }
 
   return (
     <div className="app" data-sidebar={sidebarOpen ? 'open' : undefined}>
-      <a className="skip-link" href="#main" onClick={(e) => (e.preventDefault(), main.current?.focus())}>
+      <a className="skip-link" href="#main" inert={drawer} onClick={(e) => (e.preventDefault(), main.current?.focus())}>
         Skip to content
       </a>
       <Sidebar />
-      <div className="scrim" onClick={() => setSidebar(false)} aria-hidden="true" />
-      <main id="main" ref={main} className="main" tabIndex={-1} data-route={location.pathname}>
+      <div className="scrim" onClick={closeDrawer} aria-hidden="true" />
+      <main id="main" ref={main} className="main" inert={drawer} tabIndex={-1} data-route={location.pathname}>
         <AnnouncementBanners />
         <ConnectionBanner />
         <RestoreBanner />

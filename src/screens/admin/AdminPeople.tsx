@@ -22,7 +22,7 @@ import { useServices } from '../../services';
 import { Toolbar } from '../../shell/Shell';
 import { saveUserChanges, type ChangeReport } from '../../state/people';
 import { actableUsers, useApp } from '../../state/store';
-import { Avatar, Badge, Button, downloadBytes, Field, IconButton, SearchField, Segmented, Select, Sheet, SwitchRow, TextArea, TextInput, toast } from '../../ui/controls';
+import { Avatar, Badge, Button, downloadBytes, Field, IconButton, SearchField, Segmented, Select, Sheet, Spinner, SwitchRow, TextArea, TextInput, toast } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { RepAudit, RepDetails } from '../common/RepDetails';
 
@@ -514,7 +514,7 @@ function DirectoryPicker({ users, onPick }: { users: UserProfile[]; onPick: (d: 
           {problem}
         </p>
       )}
-      {query.length >= 2 && !results && !problem && <span className="spinner" aria-label="Searching" />}
+      {query.length >= 2 && !results && !problem && <Spinner label="Searching" />}
       {results && !results.length && <p className="t-footnote c3">No one in the directory matches “{query}”.</p>}
       {results && results.length > 0 && (
         <div className="list">

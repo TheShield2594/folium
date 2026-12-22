@@ -29,7 +29,7 @@ import { Shell } from './shell/Shell';
 import { startAutosave } from './state/autosave';
 import { startJournal, useApp } from './state/store';
 import { withRowVersions } from './state/versions';
-import { Toasts } from './ui/controls';
+import { Spinner, Toasts } from './ui/controls';
 
 /** Folium is opened from the Contact form with `?contactId=<guid>` (or `#/...?contactId=`). */
 function launchContactId(): string | undefined {
@@ -68,7 +68,7 @@ function Launch() {
         <div style={{ animation: 'pop-in 600ms var(--ease)' }}>
           <FoliumAppIcon size={72} />
         </div>
-        <span className="spinner" aria-label="Loading Folium" />
+        <Spinner label="Loading Folium" />
       </div>
     </div>
   );

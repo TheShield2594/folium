@@ -14,6 +14,7 @@ export interface InspectedField {
 export interface PdfInspection {
   kind: PdfKind;
   pageCount: number;
+  /** Each page's size in points, as it's shown (turned, if the PDF turns it). */
   pages: { width: number; height: number }[];
   fields: InspectedField[];
 }
@@ -73,7 +74,7 @@ export async function inspectPdf(bytes: Uint8Array): Promise<PdfInspection> {
   return {
     kind: isXfa ? 'xfa' : fields.length ? 'fillable' : 'flat',
     pageCount: pages.length,
-    pages: pages.map((p) => ({ width: p.getWidth(), height: p.getHeight() })),
+    pages: pages.map((p) => (p.getRotation().angle % 180 ? { width: p.getHeight(), height: p.getWidth() } : { width: p.getWidth(), height: p.getHeight() })),
     fields,
   };
 }

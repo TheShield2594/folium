@@ -21,7 +21,7 @@ npm install
 npm run dev        # http://localhost:5173 — demo mode, sample clients and forms
 npm test           # domain and PDF tests
 npm run build
-VITE_FOLIUM_DEMO=1 npm run build && npm run test:a11y  # WCAG 2.1 AA checks (axe + Playwright) on the demo build
+VITE_FOLIUM_DEMO=1 npm run build && npm run test:a11y  # WCAG 2.2 AA checks (axe + Playwright) on the demo build
 ```
 
 Demo mode needs nothing else: sample clients, a template library of generated AcroForm PDFs, and a simulated DocuSign that moves envelopes from Sent to Viewed to Signed over a couple of minutes. In **Settings › Demo mode** you can switch between an advisor, an assistant and an administrator. Add `?contactId=c-priya` (or `c-eli`, `c-grace`) to open a different client, the way the Contact form will. To try the recovery paths, add `?fail=offline`, `slow`, `auth` or `server` (failures start 10 seconds after launch; change with `&failAfter=`), or `?fail=send` / `?fail=release` to lose DocuSign's reply to the first envelope.
@@ -44,7 +44,7 @@ See [docs/PARITY.md](docs/PARITY.md) for the feature-by-feature comparison with 
 
 ## Design
 
-Layout and behaviour follow Apple's Human Interface Guidelines — sidebar, toolbars, inspectors, sheets, segmented controls, 44 pt targets, light and dark appearance, reduced motion, WCAG 2.1 AA ([audit](docs/ACCESSIBILITY.md)). Look follows the Everence Brand Guidelines (tokens in `src/styles/tokens.css`):
+Layout and behaviour follow Apple's Human Interface Guidelines — sidebar, toolbars, inspectors, sheets, segmented controls, 44 pt targets, light and dark appearance, reduced motion, WCAG 2.2 AA ([audit](docs/ACCESSIBILITY.md)). Look follows the Everence Brand Guidelines (tokens in `src/styles/tokens.css`):
 
 - **Type:** Frutiger for everything, headlines in Frutiger Bold; Sabon Italic only for disclosures (`.t-disclosure`). Verdana and Times are the fallbacks.
 - **Shape:** one rounded corner per shape, top-left, sized from the 24px margin (`--r-panel`, `--r-card`, `--r-ctl`, `--r-chip`). Avatars, status dots, count badges and progress ends stay round.
@@ -60,5 +60,5 @@ Layout and behaviour follow Apple's Human Interface Guidelines — sidebar, tool
 - [Dataverse schema](docs/DATAVERSE.md)
 - [Reports](docs/REPORTS.md)
 - [Replacement readiness](docs/READINESS.md)
-- [Accessibility (WCAG 2.1 AA audit and conformance)](docs/ACCESSIBILITY.md)
+- [Accessibility (WCAG 2.2 AA audit and conformance)](docs/ACCESSIBILITY.md)
 - [DocuSign custom connector](connectors/folium-docusign.swagger.json)

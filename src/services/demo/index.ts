@@ -1,3 +1,4 @@
+import { asScan } from '../../pdf/scan';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type { ClientRecord, FirmPolicy, FirmProfile, FormTemplate, SavedPacket, SignatureRequest, UserGroup, UserProfile } from '../../domain/types';
 import { mergeAdvisor, profileToSave } from '../../domain/advisor';
@@ -324,7 +325,7 @@ const templates: TemplateLibrary = {
       };
       pdfCache.set(
         key,
-        generateTemplatePdf({ title: spec.name, formNumber: spec.formNumber, revision: spec.revision, issuer: spec.issuer, intro: spec.intro, sections: spec.sections, kind: spec.pdfKind === 'flat' ? 'flat' : 'fillable' }),
+        generateTemplatePdf({ title: spec.name, formNumber: spec.formNumber, revision: spec.revision, issuer: spec.issuer, intro: spec.intro, sections: spec.sections, kind: spec.pdfKind === 'flat' ? 'flat' : 'fillable' }).then((pdf) => (spec.pdfKind === 'flat' ? asScan(pdf) : pdf)),
       );
     }
     return pdfCache.get(key)!;

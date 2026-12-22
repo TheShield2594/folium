@@ -4,7 +4,7 @@ import type { FieldState } from '../../domain/prefill';
 import { defaultDraftTitle, upgradePacketItems, type UpgradeReport } from '../../domain/drafts';
 import { canDownload, sharingAllowed } from '../../domain/policy';
 import { draftsAllowed, retentionDays } from '../../domain/requests';
-import { blockKey, choiceOptions, copyScope, fillBlockFromPerson, inputsNeeded, personBlocks, relatedPeople, snapshotDiff } from '../../domain/prefill';
+import { blockKey, choiceOptions, choiceQuestion, copyScope, fillBlockFromPerson, inputsNeeded, personBlocks, relatedPeople, snapshotDiff } from '../../domain/prefill';
 import type { SignatureRequest } from '../../domain/types';
 import { formLabel, goodOrder, outputGate, summarize, type CheckResult } from '../../domain/checks';
 import { sourceKind } from '../../domain/paths';
@@ -130,7 +130,11 @@ export function ReviewScreen() {
     const { [key]: _done, ...rest } = useApp.getState().packet.snapshot ?? {};
     setPacket({ snapshot: rest });
   }
-  const selectedField: FieldState | undefined = useMemo(() => fill?.fields.find((f) => f.key === editorKey) ?? view?.fills.flatMap((f) => f.fields).find((f) => f.key === editorKey), [fill, view, editorKey]);
+  const selectedField: FieldState | undefined = useMemo(() => {
+    // Fields sharing a key can be locked one by one: open one that can be edited, if there is one.
+    const pick = (fields: FieldState[] = []) => fields.find((f) => f.key === editorKey && !f.locked) ?? fields.find((f) => f.key === editorKey);
+    return pick(fill?.fields) ?? pick(view?.fills.flatMap((f) => f.fields));
+  }, [fill, view, editorKey]);
 
   // Jump to the form + field for a key (from checks or the inputs list). `formId` is a
   // packet item id, or a template id for checks that only know the form.
@@ -145,7 +149,8 @@ export function ReviewScreen() {
     setEditorKey(key);
     setTab('fields');
     if (optionalNeeds.some((n) => n.key === key)) setShowOptional(true);
-    requestAnimationFrame(() => document.getElementById(`in-${cssKey(key)}`)?.querySelector<HTMLElement>('input, select, textarea')?.focus());
+    // A field that's already filled has no row under "Needs your input": its input is in the Selected field card.
+    requestAnimationFrame(() => (document.getElementById(`in-${cssKey(key)}`) ?? document.getElementById('field-editor'))?.querySelector<HTMLElement>('input, select, textarea')?.focus());
   }
 
   /** The open checks about a field, so its input and its box on the page are described by them. */
@@ -315,7 +320,7 @@ export function ReviewScreen() {
 
   return (
     <>
-      <Toolbar title="Prefill & review" subtitle={`${client.contact.fullname} · ${view.fills.length} ${view.fills.length === 1 ? 'form' : 'forms'}`} back={{ label: 'Forms', to: '/' }}>
+      <Toolbar heading title="Prefill & review" subtitle={`${client.contact.fullname} · ${view.fills.length} ${view.fills.length === 1 ? 'form' : 'forms'}`} back={{ label: 'Forms', to: '/' }}>
         <Steps current={1} locked={sum?.blocking ? [2] : undefined} />
         {canSaveDrafts && <AutosaveStatus />}
         {downloads.length > 0 && (
@@ -538,6 +543,16 @@ export function ReviewScreen() {
 
           {tab === 'fields' && (
           <>
+          {/* The Checks tab is closed, but inputs and PDF boxes are still described by its open checks. */}
+          <div hidden>
+            {view.checks
+              .filter((c) => c.level !== 'pass')
+              .map((c) => (
+                <span key={c.id} id={checkId(c.id)}>
+                  {c.level === 'warn' ? 'Note' : 'To fix'}: {c.title}. {c.detail}
+                </span>
+              ))}
+          </div>
           {selectedField && (
             <FieldEditor
               field={selectedField}
@@ -546,6 +561,7 @@ export function ReviewScreen() {
               onClose={() => (setSelected(undefined), setEditorKey(undefined))}
               usedOn={view.fills.filter((f) => f.fields.some((x) => x.key === selectedField.key)).map(formLabel)}
               choices={choicesFor(selectedField.key)}
+              describedBy={checkIdsFor(selectedField.key)}
               onReport={() => setReporting({ itemId: selectedField.itemId, fieldKeys: [selectedField.mapping.pdfField] })}
             />
           )}
@@ -663,18 +679,17 @@ export function ReviewScreen() {
                 <h2 id="prov-h" className="t-headline grow">Where values came from</h2>
                 <IconButton icon="info" label="Edits on this screen change the form only. Use Contact & accounts to fix the CRM record." size={16} />
               </div>
-              <dl className="prov">
-                {fill.fields
-                  .filter((f) => f.value && f.origin !== 'signer')
-                  .slice(0, 14)
-                  .map((f) => (
-                    <div key={f.mapping.pdfField} style={{ display: 'contents' }}>
-                      <dt>{f.label}</dt>
-                      <dd>{f.origin === 'edited' ? 'Changed by you' : f.sourceLabel}</dd>
-                    </div>
-                  ))}
-              </dl>
-              <p className="t-footnote c3">Edits here change the form only, never the CRM record.</p>
+              <ul className="prov">
+                {filledFields(fill.fields, needs.map((n) => n.key)).map((f) => (
+                  <li key={f.key}>
+                    <button type="button" className="prov-row" data-key={f.key} onClick={() => focusKey(f.key, f.itemId)}>
+                      <span>{choicesFor(f.key).length > 1 ? choiceQuestion(f.mapping.source, f.label) : f.label}</span>
+                      <span>{f.origin === 'edited' ? 'Changed by you' : f.sourceLabel}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="t-footnote c3">Pick one to change it. Edits here change the form only, never the CRM record.</p>
             </section>
           )}
           </>
@@ -730,6 +745,20 @@ export function ReviewScreen() {
 }
 
 /** A field key made safe for an element id. */
+/**
+ * The fields "Where values came from" lists, one row per value: everything filled, and
+ * anything else the advisor can edit that isn't under "Needs your input". Together the two
+ * lists reach every box on the PDF.
+ */
+function filledFields(fields: FieldState[], needed: string[]): FieldState[] {
+  const rows = new Map<string, FieldState>();
+  for (const f of fields) {
+    if (f.locked || f.origin === 'signer' || rows.has(f.key)) continue;
+    if (f.value || !needed.includes(f.key)) rows.set(f.key, f);
+  }
+  return [...rows.values()];
+}
+
 const cssKey = (k: string) => k.replace(/[^a-zA-Z0-9_-]/g, '_');
 /** The element id of a check's row in "Checks before send". */
 const checkId = (id: string) => `check-${cssKey(id)}`;

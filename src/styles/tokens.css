@@ -113,12 +113,13 @@
   --label: var(--ev-navy); /* 12.6:1 on white */
   --label-2: #4b5457; /* slate, 7.4:1 on warm gray */
   --label-3: #586164;
-  --label-4: #8d9496;
+  --label-4: #8d9496; /* decoration only: under 4.5:1, so never text or a control */
   --separator: rgba(0, 51, 70, 0.08); /* within lists */
   --separator-strong: rgba(0, 51, 70, 0.14); /* section rules */
   --border: rgba(0, 51, 70, 0.1); /* surfaces */
   --border-strong: rgba(0, 51, 70, 0.22);
   --line: rgba(0, 51, 70, 0.18); /* outlined controls: chips, the ⌘K hint, bordered buttons */
+  --control: #7a8588; /* edges of inputs, off switches, selected segments: 3:1 or more on every light ground (WCAG 1.4.11) */
   --track: rgba(0, 51, 70, 0.07); /* segmented tracks, meter grooves, disabled Continue */
   --badge: var(--ev-navy); /* count badges */
   --on-badge: #ffffff;
@@ -195,6 +196,7 @@
   --track: rgba(233, 243, 243, 0.09);
     --line: rgba(233, 243, 243, 0.22);
     --track: rgba(233, 243, 243, 0.09);
+    --control: #748081;
     --badge: #e9f3f3;
     --on-badge: #0e1415;
     --dot-attention: #f39a4a;
@@ -253,6 +255,7 @@
   --border-strong: rgba(233, 243, 243, 0.24);
   --line: rgba(233, 243, 243, 0.22);
   --track: rgba(233, 243, 243, 0.09);
+  --control: #748081;
   --badge: #e9f3f3;
   --on-badge: #0e1415;
   --dot-attention: #f39a4a;

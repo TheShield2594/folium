@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { ADMIN, ADVISOR, expectNoViolations, go, openAs, openReview } from './helpers';
 
-// Automated WCAG 2.1 AA checks (axe-core) on every main screen, in light and dark.
+// Automated WCAG 2.2 AA checks (axe-core) on every main screen, in light and dark.
 // They catch what a machine can: names, roles, contrast, labels, ARIA misuse. The
 // manual audit in docs/ACCESSIBILITY.md covers the rest.
 

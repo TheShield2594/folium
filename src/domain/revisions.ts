@@ -92,7 +92,10 @@ export function diffRevision(previous: TemplateMapping | undefined, newFieldName
   return rows;
 }
 
-/** Build a draft mapping for the new revision from a diff, keeping signers/placements/checks. */
+/**
+ * Build a draft mapping for the new revision from a diff, keeping signers/placements/checks.
+ * `pageText` stays behind: the new revision may say something else.
+ */
 export function carryForward(previous: TemplateMapping | undefined, rows: FieldDiffRow[], revision: string, formNumber: string): TemplateMapping {
   const liveNames = new Set(rows.filter((r) => r.change !== 'removed').map((r) => r.pdfField));
   // Checks name PDF fields; follow renames so a rule survives its field being renamed.

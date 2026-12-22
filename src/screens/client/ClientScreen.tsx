@@ -164,8 +164,8 @@ export function ClientScreen() {
           </div>
 
           {SECTIONS.map((sec) => (
-            <section key={sec.title} className="card card-pad stack-4" aria-labelledby={`sec-${sec.title}`}>
-              <h2 id={`sec-${sec.title}`} className="t-title3">{sec.title}</h2>
+            <section key={sec.title} className="card card-pad stack-4" aria-labelledby={`sec-${sec.title.replace(/\W+/g, '-')}`}>
+              <h2 id={`sec-${sec.title.replace(/\W+/g, '-')}`} className="t-title3">{sec.title}</h2>
               <div className="grid-3">
                 {sec.fields.map((d) => {
                   const current = String(draft[d.attr] ?? c[d.attr] ?? '');
