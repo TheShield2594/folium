@@ -51,8 +51,8 @@ function PageCanvas({ template, page, width, onSize }: { template: FormTemplate;
   return <canvas ref={ref} style={{ display: 'block' }} aria-hidden="true" />;
 }
 
-/** Each page's printed text, once it's read. */
-function usePageText(template: FormTemplate, pages: number) {
+/** The text in each page of the PDF, once it's read. No lines: the page is a scan. */
+export function usePageText(template: FormTemplate, pages: number) {
   const services = useServices();
   const [text, setText] = useState<Record<number, TextLine[]>>({});
   useEffect(() => {
@@ -85,6 +85,8 @@ export interface PdfViewProps {
   selectedPlacement?: number;
   showValues?: boolean;
   maskSensitive?: boolean;
+  /** Typed page text not saved yet (the editor's). Default: the template's own. */
+  pageText?: Record<number, string>;
   /** Only render the first N pages (thumbnails / quick look). */
   maxPages?: number;
   pageLabel?: (page: number) => ReactNode;
@@ -97,7 +99,7 @@ export interface PdfViewProps {
  * pdf-lib when the advisor downloads or sends. The page itself is a picture, so its
  * printed text is laid over it, unseen, in reading order with the fields.
  */
-export function PdfView({ template, fields = [], placements = [], width = 640, activeKey, onFieldClick, canActivate, describedBy, onPageClick, onPlacementClick, selectedPlacement, showValues = true, maskSensitive = true, maxPages, pageLabel }: PdfViewProps) {
+export function PdfView({ template, fields = [], placements = [], width = 640, activeKey, onFieldClick, canActivate, describedBy, onPageClick, onPlacementClick, selectedPlacement, showValues = true, maskSensitive = true, maxPages, pageLabel, pageText: typedText = template.mapping.pageText }: PdfViewProps) {
   const info = useInspection(template);
   const [sizes, setSizes] = useState<Record<number, PageSize>>({});
   // Stable across renders, so each page's render effect only re-runs when it needs to.
@@ -106,6 +108,8 @@ export function PdfView({ template, fields = [], placements = [], width = 640, a
   const total = info?.pageCount ?? template.pageCount;
 
   const text = usePageText(template, pages);
+  /** What an admin typed for the page, which stands in for the PDF's own text. */
+  const typed = (page: number) => typedText?.[page]?.trim();
 
   const rectsFor = (f: FieldState): FieldRect[] => {
     if (f.mapping.rect) return [f.mapping.rect];
@@ -130,9 +134,17 @@ export function PdfView({ template, fields = [], placements = [], width = 640, a
             >
               <PageCanvas template={template} page={page} width={width} onSize={onSize} />
               <div className="pdf-overlay">
-                {text[page]?.length === 0 && <p className="sr-only">This page is a scan: its printed text can’t be read out. Its fields can.</p>}
+                {typed(page) ? (
+                  <div className="sr-only">
+                    {typed(page)!.split(/\n+/).map((line, i) => (
+                      <p key={i}>{line}</p>
+                    ))}
+                  </div>
+                ) : (
+                  text[page]?.length === 0 && <p className="sr-only">This page is a scan: its printed text can’t be read out. Its fields can.</p>
+                )}
                 {weave(
-                  text[page] ?? [],
+                  typed(page) ? [] : (text[page] ?? []),
                   fields
                     .flatMap((f) => rectsFor(f).flatMap((r, j) => (r.page === page ? [{ f, r, j, x: r.x, y: r.y, width: r.width, height: r.height }] : [])))
                     // Tab and reading order follow the page (top to bottom, then left to right), not the mapping's order.

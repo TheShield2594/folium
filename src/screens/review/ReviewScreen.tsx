@@ -316,7 +316,7 @@ export function ReviewScreen() {
 
   return (
     <>
-      <Toolbar title="Prefill & review" subtitle={`${client.contact.fullname} · ${view.fills.length} ${view.fills.length === 1 ? 'form' : 'forms'}`} back={{ label: 'Forms', to: '/' }}>
+      <Toolbar heading title="Prefill & review" subtitle={`${client.contact.fullname} · ${view.fills.length} ${view.fills.length === 1 ? 'form' : 'forms'}`} back={{ label: 'Forms', to: '/' }}>
         <Steps current={1} locked={sum?.blocking ? [2] : undefined} />
         {canSaveDrafts && <AutosaveStatus />}
         {downloads.length > 0 && (
@@ -539,6 +539,16 @@ export function ReviewScreen() {
 
           {tab === 'fields' && (
           <>
+          {/* The Checks tab is closed, but inputs and PDF boxes are still described by its open checks. */}
+          <div hidden>
+            {view.checks
+              .filter((c) => c.level !== 'pass')
+              .map((c) => (
+                <span key={c.id} id={checkId(c.id)}>
+                  {c.level === 'warn' ? 'Note' : 'To fix'}: {c.title}. {c.detail}
+                </span>
+              ))}
+          </div>
           {selectedField && (
             <FieldEditor
               field={selectedField}

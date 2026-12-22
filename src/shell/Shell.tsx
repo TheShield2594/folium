@@ -195,8 +195,9 @@ export function Sidebar() {
   );
 }
 
-/** A screen's top bar: title, back link, its actions and search. Also names the browser tab. */
-export function Toolbar({ title, subtitle, children, back }: { title?: ReactNode; subtitle?: ReactNode; children?: ReactNode; back?: { label: string; to: string } }) {
+/** A screen's top bar: title, back link, its actions and search. Also names the browser tab.
+ * `heading`: the screen has no h1 of its own, so the title is it. */
+export function Toolbar({ title, subtitle, children, back, heading }: { title?: ReactNode; subtitle?: ReactNode; children?: ReactNode; back?: { label: string; to: string }; heading?: boolean }) {
   const setSidebar = useApp((s) => s.setSidebar);
   const sidebarOpen = useApp((s) => s.sidebarOpen);
   const setPalette = useApp((s) => s.setPalette);
@@ -215,7 +216,7 @@ export function Toolbar({ title, subtitle, children, back }: { title?: ReactNode
         </button>
       )}
       <div className="grow" style={{ minWidth: 0 }}>
-        {title && <div className="toolbar-title">{title}</div>}
+        {title && (heading ? <h1 className="toolbar-title">{title}</h1> : <div className="toolbar-title">{title}</div>)}
         {subtitle && <div className="toolbar-sub ellipsis">{subtitle}</div>}
       </div>
       {children}

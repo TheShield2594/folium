@@ -157,6 +157,11 @@ export interface TemplateMapping {
   signers: SignerRule[];
   placements: Placement[];
   checks: Check[];
+  /**
+   * What a page says, typed by an admin, by page number: read to screen readers in place of
+   * the PDF's own text. For scans, which have none. Belongs to one revision.
+   */
+  pageText?: Record<number, string>;
 }
 
 export interface FormTemplate {

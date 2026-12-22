@@ -11,6 +11,9 @@ Folium aims to meet **WCAG 2.2 Level AA**. This page is the audit of the main fl
 | `e2e/a11y.spec.ts` | axe on every screen, light and dark: Find forms, Saved packets, Recent, Signature requests, Drafts, Contact & accounts, Settings, Review (both forms of a two-form packet, with the PDF and its field overlays), Send, and Administration (Templates, the template editor, People, Feedback, Announcements, Firm profiles, Settings, Readiness). Also the Quick Look and “Ask Marketing” sheets, the command palette and the Download menu. |
 | `e2e/keyboard.spec.ts` | What axe can't see: the skip link; each screen naming the browser tab; PDF overlay boxes in reading order, saying when they need input, linked to their checks, and moving focus to their input; arrow keys in the form tabs; focus kept in and returned from a sheet; templates opened from the keyboard; and **reflow at 320 px** (400% zoom) on 11 screens, with axe again at that width. |
 | `e2e/wcag22.spec.ts` | What 2.2 adds, and measurements axe doesn't make: Tab and Shift+Tab at **320 × 256** (1280 × 1024 at 400% zoom) on 15 screens, checking that focus is never fully hidden; the sidebar drawer's focus; a full-size control for every box on the PDF; the PDF's printed text in reading order; control edges at 3:1 and placeholders at 4.5:1 in both appearances; Escape clearing a toast. |
+| `e2e/screenreader.spec.ts` | The script at the end of this page, against the accessibility tree: the names, roles, states, descriptions and live regions a screen reader is given. Also typing the text of a scanned form. |
+
+A few of axe's “needs review” results (names that aren't read out, broken or duplicate id references) also fail the build.
 
 axe's `target-size` rule skips the boxes on the PDF, which are the size the form prints them. `wcag22.spec.ts` checks the full-size control each one has instead.
 
@@ -21,7 +24,7 @@ npm run test:a11y          # serves dist/ with vite preview on :4173
 
 **By hand.** Keyboard only, through every flow, at 200% and 400% browser zoom, in light and dark appearance. Reviewing the code of the shared controls (`src/ui/controls.tsx`), the shell and the PDF overlay (`src/screens/common/PdfView.tsx`).
 
-**Still to do with screen readers.** The audit couldn't run NVDA, JAWS or VoiceOver. Before sign-off, someone should run the script at the end of this page with **NVDA + Edge**, **JAWS + Edge** and **VoiceOver + Safari** inside the Power Apps host on the Contact form, and record the results here. Until then, criteria that depend on what a screen reader says are marked *Supports (pending screen-reader check)*.
+**Still to do with screen readers.** What the browser hands to a screen reader is checked on every push, but not how one reads it: the audit couldn't run NVDA, JAWS or VoiceOver. Before sign-off, someone should run the script at the end of this page with **NVDA + Edge**, **JAWS + Edge** and **VoiceOver + Safari** inside the Power Apps host on the Contact form, and record the results here. Until then, criteria that depend on what a screen reader says are marked *Supports (pending screen-reader check)*.
 
 ## What the audit found
 
@@ -55,13 +58,18 @@ Blocking means someone using a keyboard or a screen reader couldn't finish the t
 | 24 | Everywhere | A toast could cover the control that has focus. Focus now scrolls clear of toasts, and Escape clears them. | 2.4.11 | Moderate | Fixed |
 | 25 | Template editor | The scrolling form preview couldn't always be reached by keyboard. | 2.1.1 | Moderate | Fixed |
 | 26 | Template editor | Signature tabs and overlay fields could be placed only by clicking the page. The page and position can now be typed. | 2.1.1 | Blocking | Fixed |
+| 27 | Review › inputs | Opening a field closes the Checks tab, which took away the check text its input was described by. The descriptions now stay. | 1.3.1, 3.3.1 | Serious | Fixed |
+| 28 | Several | Names that weren't read out: the signing order on Send, two loading spinners, the Mailing address section, Pilot numbers on Readiness. Review and the template editor had no main heading. | 1.3.1, 4.1.2, 4.1.3 | Moderate | Fixed |
+| 29 | Scanned forms | A scan has no text to read out, and there was no way to give it any. The template editor's **Page text** tab now takes what each page says, which is read in place of the picture. Publishing a scan without it warns the admin. | 1.1.1 | Serious | Fixed (needs the text) |
 
 ### Known limitations (not blocking)
 
-- **Scanned forms (open, 1.1.1).** A template that's a scan has no text to read out. Folium says so on the page, and its fields still work, but the printed words need a text version of the form from Marketing. The text on other forms is read as plain lines: the templates are untagged, so headings aren't announced as headings.
+- **Scanned forms (1.1.1).** Each scan needs its words typed once per revision, in the template editor's Page text tab. Until then Folium says the page is a scan; its fields still work. Text isn't carried to a new revision, which may say something else.
+- **Headings on a form.** Printed text is read as plain lines: the templates are untagged, so headings aren't announced as headings.
 - **Highlight colors.** The overlay's green, amber and blue fills tell the states apart; the outline style also differs (underline, full box, hatch), and the state is in each box's name and in the side panel, so color isn't the only cue. The fills themselves are below 3:1 against white, by design, so the form text stays readable.
 - **The form tab strip** scrolls sideways at 400% zoom when a packet has several forms. Arrow keys reach every tab.
-- **DocuSign.** Signing happens on DocuSign's pages, which have their own conformance statement.
+- **DocuSign.** Signing happens on DocuSign's pages. Its [report for the signing experience](https://www.docusign.com/accessibility) (VPAT 2.5, WCAG 2.2, October 22, 2026) rates 19 A and AA criteria *Partially supports*, among them keyboard, focus order, contrast, reflow and error identification. A client who can't use it needs another way to sign, such as the flattened PDF in person.
+- **Verifying a signer.** An access code given by phone has to be remembered or copied down, and knowledge-based questions rely on memory (3.3.8). Email alone needs neither. Offer it, or signing in person, to a client who finds these hard.
 - **Auto-save countdown** (Recovery): when someone is idle, Folium saves their draft rather than discarding it, so no data is lost and no time limit applies to the work itself.
 
 ## Conformance statement
@@ -74,7 +82,7 @@ Terms: **Supports** — meets the criterion without known defects. **Partially s
 
 | Criterion | Level | Remarks |
 |---|---|---|
-| 1.1.1 Non-text content | Partially supports | Icons are hidden or named; status icons say what they mean. The PDF page's fields and signature tabs are exposed through the overlay, and its printed text is read in order with them (pending screen-reader check). Scanned forms have no text to read (see Known limitations). |
+| 1.1.1 Non-text content | Partially supports | Icons are hidden or named; status icons say what they mean. The PDF page's fields and signature tabs are exposed through the overlay, and its printed text is read in order with them (pending screen-reader check). A scanned form reads the text an admin types for it, and says it's a scan until then (see Known limitations). |
 | 1.2.1–1.2.3 Audio and video | Not applicable | No audio or video. |
 | 1.3.1 Info and relationships | Supports (pending screen-reader check) | Landmarks, headings, labelled inputs, `aria-required`/`aria-invalid`, checks linked with `aria-describedby`, named page groups and tables. |
 | 1.3.2 Meaningful sequence | Supports | PDF overlay in reading order. |
@@ -129,7 +137,7 @@ Terms: **Supports** — meets the criterion without known defects. **Partially s
 | 3.2.4 Consistent identification | Supports | |
 | 3.3.3 Error suggestion | Supports | Format errors say what’s expected (“Use a real date, like 04/18/1971.”). |
 | 3.3.4 Error prevention (legal, financial, data) | Supports | Pre-send checks, signer review on Send, confirm before void; nothing is sent until the advisor sends it. |
-| 3.3.8 Accessible authentication (minimum) (2.2) | Not evaluated | Sign-in is Microsoft Entra ID, and DocuSign’s for sending. The demo has neither. |
+| 3.3.8 Accessible authentication (minimum) (2.2) | Depends on other products | Folium has no sign-in of its own. **Microsoft Entra ID:** its [passwordless methods](https://learn.microsoft.com/en-us/entra/identity/authentication/accessibility/authentication-methods-accessibility) (Windows Hello, security keys, Authenticator approval) need no password; IT should confirm at least one is on for everyone, since we found no Microsoft conformance report for Entra to cite. **DocuSign:** its signing report (October 2026) and sender report (June 2025) both say *Supports*. |
 | 4.1.3 Status messages | Supports (pending screen-reader check) | Toasts are a polite live region; announcements and connection banners use `status`/`alert`. |
 
 ## Screen-reader test script

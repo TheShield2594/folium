@@ -283,8 +283,8 @@ function PilotCard({ pilot }: { pilot: ReturnType<typeof pilotNumbers> }) {
     ...(pilot.openProblems !== undefined ? [{ label: 'Open problems', value: String(pilot.openProblems), help: 'Problem reports not closed' }] : []),
   ];
   return (
-    <section className="card card-pad stack-3" aria-labelledby="rd-pilot">
-      <h2 id="rd-pilot" className="t-title3">
+    <section className="card card-pad stack-3" aria-labelledby="rd-numbers">
+      <h2 id="rd-numbers" className="t-title3">
         Pilot numbers
       </h2>
       <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 16, margin: 0 }}>

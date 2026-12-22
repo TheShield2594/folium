@@ -42,7 +42,9 @@ export async function expectNoViolations(page: Page, include?: string) {
   );
   let builder = new AxeBuilder({ page }).withTags(WCAG_AA);
   if (include) builder = builder.include(include);
-  const { violations } = await builder.analyze();
+  const { violations, incomplete } = await builder.analyze();
+  // axe leaves these to a person ("needs review"). Here they've always meant a name that isn't read out.
+  violations.push(...incomplete.filter((i) => ['aria-prohibited-attr', 'aria-valid-attr-value', 'duplicate-id-aria'].includes(i.id)));
   // The boxes on a PDF are the size the form prints them. Each also has a full-size control
   // (2.5.8's "equivalent" exception), which wcag22.spec.ts checks.
   const counts = (id: string, target: string) => !(id === 'target-size' && target.includes('.hl'));

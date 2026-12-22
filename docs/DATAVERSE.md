@@ -9,7 +9,7 @@ Use Everence's publisher prefix if it isn't `ev_`, and change `src/services/powe
 | ev_name | Text | Form name |
 | ev_formnumber | Text (indexed) | e.g. `EV-1120` |
 | ev_status | Choice | Draft · Needs mapping · Live · Retired |
-| ev_payload | Multiline | `FormTemplate` JSON incl. mapping (fields, signers, placements, checks), revision, effective date, SharePoint item ID, supersedes, `issuer` (matched to firm profiles), `firmId` (the firm profile an Admin chose when the issuer doesn't settle it) |
+| ev_payload | Multiline | `FormTemplate` JSON incl. mapping (fields, signers, placements, checks, and `pageText`: the words on a scan's pages, for screen readers), revision, effective date, SharePoint item ID, supersedes, `issuer` (matched to firm profiles), `firmId` (the firm profile an Admin chose when the issuer doesn't settle it) |
 
 ## ev_signaturerequest — one row per packet
 

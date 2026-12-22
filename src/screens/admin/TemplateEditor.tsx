@@ -12,16 +12,16 @@ import { fillPdf } from '../../pdf/fill';
 import { useServices } from '../../services';
 import { Toolbar } from '../../shell/Shell';
 import { useActingFor, useApp } from '../../state/store';
-import { Badge, Button, Empty, Field, IconButton, Segmented, Select, Sheet, TextInput, downloadBytes, toast, TableScroll } from '../../ui/controls';
+import { Badge, Button, Empty, Field, IconButton, Segmented, Select, Sheet, TextArea, TextInput, downloadBytes, toast, TableScroll } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
-import { PdfView, useInspection } from '../common/PdfView';
+import { PdfView, useInspection, usePageText } from '../common/PdfView';
 import { STATUS_TONE } from './AdminTemplates';
 import { ConditionSheet, describeConditions } from './ConditionSheet';
 import { KNOWN_SOURCES, SOURCE_GROUPS, choiceWords } from './sources';
 import { describeStates, parseStatesFromTitle } from '../../domain/states';
 import { StatesPicker } from '../common/StatesPicker';
 
-type Tab = 'fields' | 'signers' | 'checks' | 'details' | 'test';
+type Tab = 'fields' | 'signers' | 'checks' | 'text' | 'details' | 'test';
 const fieldRowId = (pdfField: string) => `map-${pdfField.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
 const FORMATS: [FieldFormat | '', string][] = [
   ['', 'Text'],
@@ -108,7 +108,7 @@ export function TemplateEditor() {
   if (!template || !mapping) {
     return (
       <>
-        <Toolbar title="Template" back={{ label: 'Library', to: '/admin/templates' }} />
+        <Toolbar heading title="Template" back={{ label: 'Library', to: '/admin/templates' }} />
         <div className="scroll">
           <Empty icon="folder" title="Template not found" />
         </div>
@@ -189,7 +189,7 @@ export function TemplateEditor() {
 
   return (
     <>
-      <Toolbar title={`${template.formNumber} · Rev ${template.revision}`} subtitle={template.name} back={{ label: 'Library', to: '/admin/templates' }}>
+      <Toolbar heading title={`${template.formNumber} · Rev ${template.revision}`} subtitle={template.name} back={{ label: 'Library', to: '/admin/templates' }}>
         <Badge tone={STATUS_TONE[template.status]}>{template.status}</Badge>
         {problems.length > 0 && (
           <Button variant="tinted" size="sm" icon="flag" onClick={() => navigate(`/admin/feedback?form=${encodeURIComponent(template.formNumber)}`)}>
@@ -247,6 +247,7 @@ export function TemplateEditor() {
                 { value: 'fields', label: `Fields (${mapping.fields.length})` },
                 { value: 'signers', label: `Signers & tabs (${mapping.placements.length})` },
                 { value: 'checks', label: `Checks (${mapping.checks.length})` },
+                { value: 'text', label: 'Page text' },
                 { value: 'details', label: template.states?.length ? `States (${template.states.length})` : 'States' },
                 { value: 'test', label: 'Test with a contact' },
               ]}
@@ -454,6 +455,7 @@ export function TemplateEditor() {
 
               {tab === 'signers' && <SignersTab mapping={mapping} setMapping={setMapping} sel={selPlacement} setSel={setSelPlacement} onPlace={setPlacing} />}
               {tab === 'checks' && <ChecksTab mapping={mapping} setMapping={setMapping} />}
+              {tab === 'text' && <PageTextTab template={template} mapping={mapping} setMapping={setMapping} />}
               {tab === 'details' && <DetailsTab template={template} templates={templates} onSaved={refreshTemplates} />}
               {tab === 'test' && <TestTab template={{ ...template, mapping }} />}
             </div>
@@ -462,6 +464,7 @@ export function TemplateEditor() {
               <div className="card sticky" role="region" aria-label="Form preview" tabIndex={0} style={{ padding: 12, background: 'var(--surface-sunken)', maxHeight: 'max(240px, calc(100vh - 140px))', overflow: 'auto' }}>
                 <PdfView
                   template={template}
+                  pageText={mapping.pageText ?? {}}
                   width={420}
                   fields={tab === 'fields' ? fieldsForPreview : []}
                   placements={tab === 'signers' ? mapping.placements : []}
@@ -499,6 +502,7 @@ export function TemplateEditor() {
       {publishing && (
         <PublishSheet
           template={{ ...template, mapping }}
+          onAddText={() => (setPublishing(false), setTab('text'))}
           onClose={() => setPublishing(false)}
           onPublish={async (date) => {
             await save('Live', date);
@@ -610,6 +614,40 @@ function SignersTab({ mapping, setMapping, sel, setSel, onPlace }: { mapping: Te
         </div>
       </section>
     </>
+  );
+}
+
+/** The editor's Page text tab: what a screen reader reads for each page, typed in when the page is a scan. */
+function PageTextTab({ template, mapping, setMapping }: { template: FormTemplate; mapping: TemplateMapping; setMapping: (m: TemplateMapping) => void }) {
+  const text = usePageText(template, template.pageCount);
+  function set(page: number, value: string) {
+    const { [page]: _old, ...rest } = mapping.pageText ?? {};
+    const next = value ? { ...rest, [page]: value } : rest;
+    setMapping({ ...mapping, pageText: Object.keys(next).length ? next : undefined });
+  }
+  return (
+    <section className="card card-pad stack-4" aria-labelledby="pt-h">
+      <div className="stack">
+        <h2 id="pt-h" className="t-title3">Page text</h2>
+        <p className="t-footnote c3">
+          What a screen reader reads out for the words printed on each page. Most PDFs carry their own. A scan doesn’t: type what the page says, headings and instructions included, one paragraph to a line. Leave out the fields; they’re read separately. It’s for this revision only.
+        </p>
+      </div>
+      {Array.from({ length: template.pageCount }, (_, i) => i + 1).map((page) => {
+        const own = text[page];
+        const id = `pt-${page}`;
+        return (
+          <Field
+            key={page}
+            label={`Page ${page}`}
+            htmlFor={id}
+            help={!own ? 'Reading the PDF…' : own.length ? `The PDF has its own text (${own.length} ${own.length === 1 ? 'line' : 'lines'}). Anything typed here is read instead.` : 'A scan with no text of its own.'}
+          >
+            <TextArea id={id} aria-describedby={`${id}-help`} rows={own?.length ? 3 : 10} value={mapping.pageText?.[page] ?? ''} onChange={(e) => set(page, e.target.value)} />
+          </Field>
+        );
+      })}
+    </section>
   );
 }
 
@@ -775,7 +813,7 @@ function TestTab({ template }: { template: FormTemplate }) {
             </div>
           </div>
           {conditional.length > 0 && (
-            <div className="list" aria-label="Conditional fields for this contact">
+            <div className="list" role="group" aria-label="Conditional fields for this contact">
               {conditional.map((f) => (
                 <div key={f.mapping.pdfField} className="list-row">
                   <Icon name={f.locked ? 'lock' : f.required ? 'warning' : 'checkCircle'} size={16} className={f.locked ? 'c3' : f.required ? 'c-warn' : 'c-accent'} />
@@ -797,12 +835,14 @@ function TestTab({ template }: { template: FormTemplate }) {
   );
 }
 
-function PublishSheet({ template, onClose, onPublish }: { template: FormTemplate; onClose: () => void; onPublish: (date: string) => Promise<void> }) {
+function PublishSheet({ template, onClose, onAddText, onPublish }: { template: FormTemplate; onClose: () => void; onAddText: () => void; onPublish: (date: string) => Promise<void> }) {
   const today = new Date().toISOString().slice(0, 10);
   const [when, setWhen] = useState<'now' | 'date'>(template.effectiveDate > today ? 'date' : 'now');
   const [date, setDate] = useState(template.effectiveDate > today ? template.effectiveDate : today);
   const [busy, setBusy] = useState(false);
   const missingSigners = template.mapping.placements.length === 0;
+  const text = usePageText(template, template.pageCount);
+  const unread = Object.keys(text).map(Number).filter((page) => !text[page].length && !template.mapping.pageText?.[page]?.trim());
   return (
     <Sheet
       title={`Publish ${template.formNumber} Rev ${template.revision}`}
@@ -840,6 +880,17 @@ function PublishSheet({ template, onClose, onPublish }: { template: FormTemplate
           <div className="banner">
             <Icon name="warning" size={18} />
             No signature tabs are placed. Signers won’t have anywhere to sign in DocuSign.
+          </div>
+        )}
+        {unread.length > 0 && (
+          <div className="banner wrap">
+            <Icon name="warning" size={18} />
+            <span className="grow">
+              {unread.length === 1 ? `Page ${unread[0]} is a scan` : `Pages ${unread.join(', ')} are scans`} with no text, so a screen reader can’t read what {unread.length === 1 ? 'it says' : 'they say'}.
+            </span>
+            <Button variant="plain" size="sm" onClick={onAddText}>
+              Add the text
+            </Button>
           </div>
         )}
       </div>

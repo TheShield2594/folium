@@ -64,7 +64,7 @@ export function Field({ label, help, error, children, htmlFor, optional }: { lab
         {optional && <span className="c3" style={{ fontWeight: 400 }}> · optional</span>}
       </label>
       {children}
-      {error ? <span className="err" role="alert">{error}</span> : help ? <span className="help">{help}</span> : null}
+      {error ? <span className="err" role="alert">{error}</span> : help ? <span id={htmlFor && `${htmlFor}-help`} className="help">{help}</span> : null}
     </div>
   );
 }
@@ -163,7 +163,14 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
         />
       )}
       {options.map((o) => (
-        <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={o.value === value}
+          onClick={() => onChange(o.value)}
+          // In a narrow window the row scrolls sideways: bring all of the focused one into view.
+          onFocus={(e) => e.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })}
+        >
           {o.label}
         </button>
       ))}
