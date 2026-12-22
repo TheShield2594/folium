@@ -1,6 +1,6 @@
 name: Accessibility
 
-# WCAG 2.1 AA checks (axe-core with Playwright) on the demo build, on every push.
+# WCAG 2.2 AA checks (axe-core with Playwright) on the demo build, on every push.
 # See docs/ACCESSIBILITY.md for what they cover and what the manual audit found.
 
 on:

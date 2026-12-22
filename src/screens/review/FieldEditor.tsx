@@ -160,7 +160,7 @@ export function FieldEditor({
   const kind = sourceKind(field.mapping.source);
   const fromCrm = kind === 'crm';
   return (
-    <section className="card card-pad stack-3" aria-label={`Edit ${field.label}`} style={{ boxShadow: '0 0 0 2px var(--ev-royal), var(--shadow-2)' }}>
+    <section id="field-editor" className="card card-pad stack-3" aria-label={`Edit ${field.label}`} style={{ boxShadow: '0 0 0 2px var(--ev-royal), var(--shadow-2)' }}>
       <div className="row">
         <span className="grow t-caption c3">SELECTED FIELD</span>
         <IconButton icon="x" label="Done" size={15} onClick={onClose} />

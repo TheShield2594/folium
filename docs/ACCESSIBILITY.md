@@ -1,15 +1,18 @@
 # Accessibility
 
-Folium aims to meet **WCAG 2.1 Level AA**. This page is the audit of the main flows (issue #56), what it found and fixed, the automated checks that keep it fixed, and a conformance statement in the style of a VPAT.
+Folium aims to meet **WCAG 2.2 Level AA**. This page is the audit of the main flows (issue #56, and a second pass against WCAG 2.2 in December 2026), what it found and fixed, the automated checks that keep it fixed, and a conformance statement in the style of a VPAT.
 
 ## How it's checked
 
-**Automated, on every push.** `.github/workflows/accessibility.yml` builds the demo and runs `npm run test:a11y` (Playwright with axe-core, tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`). Any violation fails the build.
+**Automated, on every push.** `.github/workflows/accessibility.yml` builds the demo and runs `npm run test:a11y` (Playwright with axe-core, tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`). Any violation fails the build.
 
 | Spec | What it covers |
 |---|---|
 | `e2e/a11y.spec.ts` | axe on every screen, light and dark: Find forms, Saved packets, Recent, Signature requests, Drafts, Contact & accounts, Settings, Review (both forms of a two-form packet, with the PDF and its field overlays), Send, and Administration (Templates, the template editor, People, Feedback, Announcements, Firm profiles, Settings, Readiness). Also the Quick Look and “Ask Marketing” sheets, the command palette and the Download menu. |
 | `e2e/keyboard.spec.ts` | What axe can't see: the skip link; each screen naming the browser tab; PDF overlay boxes in reading order, saying when they need input, linked to their checks, and moving focus to their input; arrow keys in the form tabs; focus kept in and returned from a sheet; templates opened from the keyboard; and **reflow at 320 px** (400% zoom) on 11 screens, with axe again at that width. |
+| `e2e/wcag22.spec.ts` | What 2.2 adds, and measurements axe doesn't make: Tab and Shift+Tab at **320 × 256** (1280 × 1024 at 400% zoom) on 15 screens, checking that focus is never fully hidden; the sidebar drawer's focus; a full-size control for every box on the PDF; the PDF's printed text in reading order; control edges at 3:1 and placeholders at 4.5:1 in both appearances; Escape clearing a toast. |
+
+axe's `target-size` rule skips the boxes on the PDF, which are the size the form prints them. `wcag22.spec.ts` checks the full-size control each one has instead.
 
 ```bash
 VITE_FOLIUM_DEMO=1 npm run build
@@ -22,7 +25,7 @@ npm run test:a11y          # serves dist/ with vite preview on :4173
 
 ## What the audit found
 
-Blocking means someone using a keyboard or a screen reader couldn't finish the task, or the build would fail WCAG AA outright. All blocking findings are fixed. The Everence palette (brand guidelines, p. 13) is unchanged: contrast is fixed by using existing tokens where they're needed, and the only token that changed, the focus ring, now uses palette colors at full strength instead of a translucent royal.
+Blocking means someone using a keyboard or a screen reader couldn't finish the task, or the build would fail WCAG AA outright. All blocking findings are fixed. The Everence palette (brand guidelines, p. 13) is unchanged: contrast is fixed by using existing tokens where they're needed, and the focus ring uses palette colors at full strength instead of a translucent royal. The second pass added one neutral, `--control`, for the edges of controls.
 
 | # | Where | Finding | WCAG | Severity | Status |
 |---|---|---|---|---|---|
@@ -43,10 +46,19 @@ Blocking means someone using a keyboard or a screen reader couldn't finish the t
 | 15 | 400% zoom | The toolbar ran off the right edge, hiding “Signers” and “Send”. It now wraps. Wide admin tables scroll inside a named, focusable region. | 1.4.10, 2.1.1 | Blocking | Fixed |
 | 16 | Command palette | The results list had no name, the empty message sat inside the listbox, and the input wasn't a combobox. | 4.1.2 | Moderate | Fixed |
 | 17 | Quick Look | The scrolling preview couldn't be reached by keyboard. | 2.1.1 | Moderate | Fixed |
+| 18 | Under 860 px | The closed sidebar was only moved out of sight: Tab still went through its nine or so links, unseen. Now it's hidden until opened; open, it takes focus, the screen behind is inert, and Escape goes back to its button. | 2.4.3, 2.4.7, 2.4.11 | Blocking | Fixed |
+| 19 | 400% zoom, 320 × 256 | The announcement and the toolbar left 18 px for the screen, so focused controls were out of view. In a short, narrow window the whole screen now scrolls, banners and toolbar included. | 1.4.10, 2.4.11 | Blocking | Fixed |
+| 20 | Everywhere | Input borders were about 1.3:1 in light and 1.8:1 in dark, and switches that are off about the same. Now `--control`, 3:1 or more, which also outlines the selected segment and form. | 1.4.11 | Serious | Fixed |
+| 21 | Everywhere | Placeholder text was about 3.1:1 in light and 3.4:1 in dark. Now the secondary text colors. | 1.4.3 | Serious | Fixed |
+| 22 | Review › PDF | Field boxes are 10 to 12 px high, and the ones already filled had no other control. “Where values came from” now lists every filled field as a full-size button that opens its input. | 2.5.8 | Serious | Fixed |
+| 23 | PDF, everywhere | The form's printed text (headings, instructions, terms) wasn't exposed. It's now laid over the page as unseen text, in reading order with the fields. | 1.1.1 | Serious | Fixed (scans: see below) |
+| 24 | Everywhere | A toast could cover the control that has focus. Focus now scrolls clear of toasts, and Escape clears them. | 2.4.11 | Moderate | Fixed |
+| 25 | Template editor | The scrolling form preview couldn't always be reached by keyboard. | 2.1.1 | Moderate | Fixed |
+| 26 | Template editor | Signature tabs and overlay fields could be placed only by clicking the page. The page and position can now be typed. | 2.1.1 | Blocking | Fixed |
 
 ### Known limitations (not blocking)
 
-- **The PDF's printed text (open, 1.1.1).** The page image is drawn on a canvas and hidden from assistive technology. Everything on it that Folium knows about (fields, signature tabs) is exposed through the overlay, but the form's printed text (headings, instructions, terms) is not, so a screen-reader user can miss it. The templates are untagged AcroForms, so opening the PDF in a reader is not a full substitute. **Remediation:** render pdf.js's text layer (`page.getTextContent()`) under the overlay, in reading order with the field boxes, as real but visually transparent text. Tagging the templates themselves is a Marketing task.
+- **Scanned forms (open, 1.1.1).** A template that's a scan has no text to read out. Folium says so on the page, and its fields still work, but the printed words need a text version of the form from Marketing. The text on other forms is read as plain lines: the templates are untagged, so headings aren't announced as headings.
 - **Highlight colors.** The overlay's green, amber and blue fills tell the states apart; the outline style also differs (underline, full box, hatch), and the state is in each box's name and in the side panel, so color isn't the only cue. The fills themselves are below 3:1 against white, by design, so the form text stays readable.
 - **The form tab strip** scrolls sideways at 400% zoom when a packet has several forms. Arrow keys reach every tab.
 - **DocuSign.** Signing happens on DocuSign's pages, which have their own conformance statement.
@@ -54,7 +66,7 @@ Blocking means someone using a keyboard or a screen reader couldn't finish the t
 
 ## Conformance statement
 
-**Product:** Folium (Power Apps code app) · **Standard:** WCAG 2.1 Level A and AA · **Date:** October 2026 · **Method:** automated (axe-core 4.11 via Playwright, on every push), keyboard and zoom testing by hand, code review. Screen-reader testing pending (see above).
+**Product:** Folium (Power Apps code app) · **Standard:** WCAG 2.2 Level A and AA · **Date:** December 2026 · **Method:** automated (axe-core 4.11 via Playwright, on every push), keyboard and zoom testing by hand, code review. Screen-reader testing pending (see above).
 
 Terms: **Supports** — meets the criterion without known defects. **Partially supports** — some functionality does not meet it. **Not applicable** — Folium has no content the criterion is about.
 
@@ -62,7 +74,7 @@ Terms: **Supports** — meets the criterion without known defects. **Partially s
 
 | Criterion | Level | Remarks |
 |---|---|---|
-| 1.1.1 Non-text content | Partially supports | Icons are hidden or named; status icons say what they mean. The PDF page's fields and signature tabs are exposed through the overlay, but its printed text is not yet (see Known limitations for the remediation). |
+| 1.1.1 Non-text content | Partially supports | Icons are hidden or named; status icons say what they mean. The PDF page's fields and signature tabs are exposed through the overlay, and its printed text is read in order with them (pending screen-reader check). Scanned forms have no text to read (see Known limitations). |
 | 1.2.1–1.2.3 Audio and video | Not applicable | No audio or video. |
 | 1.3.1 Info and relationships | Supports (pending screen-reader check) | Landmarks, headings, labelled inputs, `aria-required`/`aria-invalid`, checks linked with `aria-describedby`, named page groups and tables. |
 | 1.3.2 Meaningful sequence | Supports | PDF overlay in reading order. |
@@ -86,9 +98,10 @@ Terms: **Supports** — meets the criterion without known defects. **Partially s
 | 3.1.1 Language of page | Supports | `lang="en"`. |
 | 3.2.1 On focus | Supports | Focusing a row in the template editor selects it (shows it on the PDF); nothing else changes context. |
 | 3.2.2 On input | Supports | |
+| 3.2.6 Consistent help (2.2) | Not applicable | Folium has no help link or contact repeated across screens. If one is added, keep it in the same place. |
 | 3.3.1 Error identification | Supports (pending screen-reader check) | Missing and invalid fields are marked and described; pre-send checks list each problem and jump to it. |
 | 3.3.2 Labels or instructions | Supports | |
-| 4.1.1 Parsing | Supports | (Obsolete in WCAG 2.2; React output.) |
+| 3.3.7 Redundant entry (2.2) | Supports | Client details are prefilled, and a value entered once fills every form that uses it. By code review. |
 | 4.1.2 Name, role, value | Supports (pending screen-reader check) | Tabs, menus, sheets, switches, segmented controls, the combobox and the overlay use the matching roles and states. |
 
 ### Level AA
@@ -98,21 +111,25 @@ Terms: **Supports** — meets the criterion without known defects. **Partially s
 | 1.2.4–1.2.5 Captions, audio description | Not applicable | |
 | 1.3.4 Orientation | Supports | |
 | 1.3.5 Identify input purpose | Partially supports | Folium edits *the client's* data, not the user's, so `autocomplete` tokens for the user don't apply to most fields and are turned off to keep browsers from filling in the advisor's own details. |
-| 1.4.3 Contrast (minimum) | Supports | Checked by axe in light and dark on every screen. |
+| 1.4.3 Contrast (minimum) | Supports | Checked by axe in light and dark on every screen; placeholders by `wcag22.spec.ts`. |
 | 1.4.4 Resize text | Supports | Tested at 200%. |
 | 1.4.5 Images of text | Supports | The PDF page is an image of a document, which is exempt; its fields are real text in the overlay. |
-| 1.4.10 Reflow | Supports | Tested at 320 px. Data tables and the PDF scroll in their own regions (two-dimensional content is exempt). |
+| 1.4.10 Reflow | Supports | Tested at 320 × 640 and 320 × 256. Data tables and the PDF scroll in their own regions (two-dimensional content is exempt). |
 | 1.4.11 Non-text contrast | Supports | Focus ring (solid royal, robin in dark), input borders and controls at 3:1 or more. Highlight fills: see Known limitations. |
 | 1.4.12 Text spacing | Supports | No fixed-height text containers clip with increased spacing, except the field values drawn on the PDF, which mirror the printed form. |
 | 1.4.13 Content on hover or focus | Supports | Tooltips are the browser's own (`title`); popovers open on click and close with Escape. |
 | 2.4.5 Multiple ways | Supports | Sidebar, command palette (⌘K), search. |
 | 2.4.6 Headings and labels | Supports | |
 | 2.4.7 Focus visible | Supports | |
+| 2.4.11 Focus not obscured (minimum) (2.2) | Supports | Checked with Tab and Shift+Tab at 320 × 256. |
+| 2.5.7 Dragging movements (2.2) | Supports | Nothing needs dragging: signature tabs are placed with a click or by typing a position. |
+| 2.5.8 Target size (minimum) (2.2) | Supports | 24 px or more, or spaced. The boxes on the PDF are smaller; each has a full-size control in the review panel or the editor’s table. |
 | 3.1.2 Language of parts | Supports | |
 | 3.2.3 Consistent navigation | Supports | |
 | 3.2.4 Consistent identification | Supports | |
 | 3.3.3 Error suggestion | Supports | Format errors say what’s expected (“Use a real date, like 04/18/1971.”). |
 | 3.3.4 Error prevention (legal, financial, data) | Supports | Pre-send checks, signer review on Send, confirm before void; nothing is sent until the advisor sends it. |
+| 3.3.8 Accessible authentication (minimum) (2.2) | Not evaluated | Sign-in is Microsoft Entra ID, and DocuSign’s for sending. The demo has neither. |
 | 4.1.3 Status messages | Supports (pending screen-reader check) | Toasts are a polite live region; announcements and connection banners use `status`/`alert`. |
 
 ## Screen-reader test script
@@ -120,7 +137,7 @@ Terms: **Supports** — meets the criterion without known defects. **Partially s
 Run in the Power Apps host from a Contact form, with the demo data or a test contact. For each step note what's announced and anything missing.
 
 1. **Find forms.** Tab past “Skip to content”; land in the screen. Search for a form, add two to the packet with the add buttons, star one. Expect the toggle state (“pressed”) to be announced.
-2. **Review.** Open Review. Arrow between the form tabs; expect “Beneficiary designation, 1 to fill, tab, selected”. Tab into the PDF; expect “Page 1 of 2, group”, then each field in reading order: label, value, and “needs input”/“invalid”/“from CRM”. Press Enter on one that needs input; expect focus in its input, announced as required and invalid, with its check (for example “To fix: Primary beneficiary shares must total 100%”).
+2. **Review.** Open Review. Arrow between the form tabs; expect “Beneficiary designation, 1 to fill, tab, selected”. Tab into the PDF; expect “Page 1 of 2, group”, then the printed text and each field in reading order: label, value, and “needs input”/“invalid”/“from CRM”. Press Enter on one that needs input; expect focus in its input, announced as required and invalid, with its check (for example “To fix: Primary beneficiary shares must total 100%”).
 3. **Checks before send.** Move through the list; expect “Passed:”/“Note:”/“To fix:” before each. Activate a “To fix” row; expect focus on the field.
 4. **Send.** Add a signer from the client's connections, pick the verification, set the order. Send; expect the toast to be read.
 5. **Signature requests.** Open a request's details, read the audit trail, resend a reminder.

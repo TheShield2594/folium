@@ -465,6 +465,14 @@ export const toast = {
   },
 };
 
+/** Scroll what has focus out from behind the toasts, if they hide all of it. */
+function uncoverFocus(box: HTMLElement | null) {
+  const el = document.activeElement;
+  if (!box || !el || el === document.body || box.contains(el)) return;
+  const [a, b] = [el.getBoundingClientRect(), box.getBoundingClientRect()];
+  if (a.top >= b.top && a.bottom <= b.bottom && a.left >= b.left && a.right <= b.right) el.scrollIntoView({ block: 'center' });
+}
+
 export function Toasts() {
   const toasts = useToasts((s) => s.toasts);
   const dismiss = useToasts((s) => s.dismiss);
@@ -483,7 +491,26 @@ export function Toasts() {
       next.set(id, top);
     }
     tops.current = next;
+    // While toasts show, scrolling to a focused control stops short of them (WCAG 2.4.11).
+    const room = toasts.length ? window.innerHeight - (box.current?.getBoundingClientRect().top ?? window.innerHeight) + 8 : 0;
+    document.documentElement.style.setProperty('--toast-room', `${room}px`);
+    if (toasts.length) uncoverFocus(box.current);
   }, [toasts]);
+  // Escape clears them, for when one covers what has focus. An open sheet or menu gets it first.
+  const showing = toasts.length > 0;
+  useEffect(() => {
+    if (!showing) return;
+    const onFocus = () => uncoverFocus(box.current);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('[role="dialog"], [role="menu"]')) for (const t of useToasts.getState().toasts) dismiss(t.id);
+    };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('focusin', onFocus);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('focusin', onFocus);
+    };
+  }, [showing, dismiss]);
   return (
     <div ref={box} className="toasts" role="status" aria-live="polite">
       {toasts.map((t) => (

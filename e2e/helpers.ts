@@ -1,8 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
-/** WCAG 2.0 and 2.1, levels A and AA: the bar in docs/ACCESSIBILITY.md. */
-export const WCAG_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+/** WCAG 2.0, 2.1 and 2.2, levels A and AA: the bar in docs/ACCESSIBILITY.md. */
+export const WCAG_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 export const ADVISOR = 'usr-advisor-1';
 export const ADMIN = 'usr-admin-1';
@@ -11,13 +11,13 @@ export const ADMIN = 'usr-admin-1';
 export async function openAs(page: Page, userId: string, scheme: 'light' | 'dark' = 'light') {
   await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
   await page.goto('./');
-  await expect(page.getByRole('navigation', { name: 'Folium' })).toBeVisible();
+  await expect(page.locator('main .toolbar').first()).toBeVisible(); // the sidebar is hidden in a narrow window
   await page.evaluate((id) => {
     const state = JSON.parse(localStorage.getItem('folium.demo.v1') ?? '{}');
     localStorage.setItem('folium.demo.v1', JSON.stringify({ ...state, currentUserId: id }));
   }, userId);
   await page.reload();
-  await expect(page.getByRole('navigation', { name: 'Folium' })).toBeVisible();
+  await expect(page.locator('main .toolbar').first()).toBeVisible(); // the sidebar is hidden in a narrow window
 }
 
 /** Move to a screen by its hash route, without reloading, and wait for its toolbar. */
@@ -43,7 +43,10 @@ export async function expectNoViolations(page: Page, include?: string) {
   let builder = new AxeBuilder({ page }).withTags(WCAG_AA);
   if (include) builder = builder.include(include);
   const { violations } = await builder.analyze();
-  const report = violations.flatMap((v) => v.nodes.map((n) => `${v.impact} ${v.id}: ${v.help}\n    ${n.target.join(' ')}\n    ${n.failureSummary?.replace(/\n/g, '\n    ')}`));
+  // The boxes on a PDF are the size the form prints them. Each also has a full-size control
+  // (2.5.8's "equivalent" exception), which wcag22.spec.ts checks.
+  const counts = (id: string, target: string) => !(id === 'target-size' && target.includes('.hl'));
+  const report = violations.flatMap((v) => v.nodes.filter((n) => counts(v.id, `${n.target.join(' ')} ${n.html.match(/class="([^"]*)"/)?.[1].split(' ').map((c) => `.${c}`).join('')}`)).map((n) => `${v.impact} ${v.id}: ${v.help}\n    ${n.target.join(' ')}\n    ${n.failureSummary?.replace(/\n/g, '\n    ')}`));
   expect(report, report.join('\n')).toEqual([]);
 }
 

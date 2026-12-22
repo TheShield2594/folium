@@ -98,7 +98,7 @@
   gap: 8px;
 }
 .form-row .fav {
-  color: var(--label-4);
+  color: var(--label-3);
 }
 .form-row .fav.on {
   color: var(--ev-lemon);
@@ -134,7 +134,7 @@
   text-align: center;
   gap: 10px;
   padding: 28px 8px 12px;
-  color: var(--label-4);
+  color: var(--label-3);
 }
 .packet-list {
   list-style: none;
@@ -211,6 +211,15 @@
 .pdf-overlay {
   position: absolute;
   inset: 0;
+}
+/* The form's printed text, for screen readers: over the words it reads, unseen (the canvas
+   shows them) and out of the way of clicks (WCAG 1.1.1). */
+.pdf-text {
+  position: absolute;
+  overflow: hidden;
+  opacity: 0;
+  white-space: nowrap;
+  pointer-events: none;
 }
 .hl {
   position: absolute;
@@ -372,7 +381,7 @@
 }
 .form-tile[aria-selected='true'] {
   background: var(--surface);
-  border-color: var(--border-strong);
+  border-color: var(--control);
 }
 .form-tile .name {
   font: 700 13px/1.35 var(--font-text);
@@ -465,6 +474,10 @@
   background: var(--track);
   color: var(--label-2);
   cursor: not-allowed;
+}
+.review-canvas,
+.review-side {
+  scroll-padding-bottom: var(--toast-room, 0px);
 }
 .review-canvas {
   overflow: auto;
@@ -580,20 +593,34 @@ button.check-row:hover {
   margin-top: 1px;
 }
 
+/* Every filled field on the form, as a full-size way to its editor (the boxes on the PDF
+   are as small as the printed form makes them: WCAG 2.5.8). */
 .prov {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 12px;
+  list-style: none;
+  margin: 0 -8px;
+  padding: 0;
   font: var(--t-footnote);
 }
-.prov dt {
+.prov-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
   color: var(--label-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
-.prov dd {
-  margin: 0;
+.prov-row:hover {
+  background: var(--fill);
+}
+.prov-row > span:last-child {
   color: var(--label-3);
   text-align: right;
 }
@@ -913,7 +940,7 @@ details[open] .disclosure {
 .start-input {
   width: 100%;
   padding: 14px 16px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control);
   border-radius: var(--r-card);
   background: var(--surface);
   color: var(--label);
@@ -1044,5 +1071,12 @@ details[open] .disclosure {
 @keyframes fresh-fade {
   from {
     background: var(--assist);
+  }
+}
+
+/* Short, narrow windows: Review is one long page in the screen's own scroll (see base.css). */
+@media (max-width: 860px) and (max-height: 600px) {
+  .review {
+    display: block;
   }
 }

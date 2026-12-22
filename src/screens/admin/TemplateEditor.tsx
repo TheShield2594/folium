@@ -252,9 +252,17 @@ export function TemplateEditor() {
               ]}
             />
             {placing && (
-              <div className="banner info" style={{ padding: '6px 12px' }}>
+              <div className="banner info wrap" style={{ padding: '6px 12px' }}>
                 <Icon name="target" size={16} />
                 Click the page where the {placing === 'overlay' ? 'field' : placing.type === 'signature' ? 'signature' : placing.type} goes.
+                <PlaceByPosition
+                  pages={template.pageCount}
+                  onPlace={(page, x, y) => {
+                    onPageClick(page, x, y + (placing === 'overlay' ? 8 : 12));
+                    // The form goes away with the banner: carry on from the new tab, or the top of the screen.
+                    requestAnimationFrame(() => (document.querySelector<HTMLElement>('.list-row.selected .plain-select') ?? document.getElementById('main'))?.focus());
+                  }}
+                />
                 <Button variant="plain" size="sm" onClick={() => setPlacing(undefined)}>
                   Cancel
                 </Button>
@@ -451,7 +459,7 @@ export function TemplateEditor() {
             </div>
 
             {tab !== 'test' && tab !== 'details' && (
-              <div className="card sticky" style={{ padding: 12, background: 'var(--surface-sunken)', maxHeight: 'calc(100vh - 140px)', overflow: 'auto' }}>
+              <div className="card sticky" role="region" aria-label="Form preview" tabIndex={0} style={{ padding: 12, background: 'var(--surface-sunken)', maxHeight: 'max(240px, calc(100vh - 140px))', overflow: 'auto' }}>
                 <PdfView
                   template={template}
                   width={420}
@@ -500,6 +508,35 @@ export function TemplateEditor() {
         />
       )}
     </>
+  );
+}
+
+/** Placing without a mouse: the page, and points from its top left (WCAG 2.1.1). */
+function PlaceByPosition({ pages, onPlace }: { pages: number; onPlace: (page: number, x: number, y: number) => void }) {
+  const [at, setAt] = useState({ page: 1, x: 72, y: 72 });
+  const field = (key: keyof typeof at, label: string, min: number, max: number) => (
+    <label className="row t-footnote" style={{ gap: 6 }}>
+      {label}
+      <TextInput type="number" required min={min} max={max} value={Number.isNaN(at[key]) ? '' : at[key]} onChange={(e) => setAt({ ...at, [key]: e.target.valueAsNumber })} style={{ width: 80 }} />
+    </label>
+  );
+  return (
+    <form
+      className="row wrap"
+      aria-label="Place by position"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onPlace(at.page, at.x, at.y);
+      }}
+    >
+      <span className="t-footnote">Or type where, in points (72 to an inch):</span>
+      {field('page', 'Page', 1, pages)}
+      {field('x', 'From left', 0, 612)}
+      {field('y', 'From top', 0, 792)}
+      <Button type="submit" variant="gray" size="sm">
+        Place here
+      </Button>
+    </form>
   );
 }
 
