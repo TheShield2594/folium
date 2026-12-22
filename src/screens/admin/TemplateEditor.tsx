@@ -133,7 +133,7 @@ export function TemplateEditor() {
   function carryOver() {
     if (!diff) return;
     const next = carryForward(previous?.mapping, diff, template!.revision, template!.formNumber);
-    setMapping({ ...next, placements: mapping!.placements.length ? mapping!.placements : next.placements });
+    setMapping({ ...next, placements: mapping!.placements.length ? mapping!.placements : next.placements, pageText: mapping!.pageText });
     const n = diff.filter((d) => d.change === 'unchanged' || d.change === 'renamed').length;
     toast.ok(`Carried over ${n} mappings. ${diff.filter((d) => d.change === 'new').length} new fields need a source.`);
   }
@@ -258,6 +258,7 @@ export function TemplateEditor() {
                 Click the page where the {placing === 'overlay' ? 'field' : placing.type === 'signature' ? 'signature' : placing.type} goes.
                 <PlaceByPosition
                   pages={template.pageCount}
+                  sizes={info?.pages}
                   onPlace={(page, x, y) => {
                     onPageClick(page, x, y + (placing === 'overlay' ? 8 : 12));
                     // The form goes away with the banner: carry on from the new tab, or the top of the screen.
@@ -516,8 +517,10 @@ export function TemplateEditor() {
 }
 
 /** Placing without a mouse: the page, and points from its top left (WCAG 2.1.1). */
-function PlaceByPosition({ pages, onPlace }: { pages: number; onPlace: (page: number, x: number, y: number) => void }) {
+function PlaceByPosition({ pages, sizes, onPlace }: { pages: number; sizes?: { width: number; height: number }[]; onPlace: (page: number, x: number, y: number) => void }) {
   const [at, setAt] = useState({ page: 1, x: 72, y: 72 });
+  // US Letter until the PDF has been read.
+  const size = sizes?.[at.page - 1] ?? { width: 612, height: 792 };
   const field = (key: keyof typeof at, label: string, min: number, max: number) => (
     <label className="row t-footnote" style={{ gap: 6 }}>
       {label}
@@ -535,8 +538,8 @@ function PlaceByPosition({ pages, onPlace }: { pages: number; onPlace: (page: nu
     >
       <span className="t-footnote">Or type where, in points (72 to an inch):</span>
       {field('page', 'Page', 1, pages)}
-      {field('x', 'From left', 0, 612)}
-      {field('y', 'From top', 0, 792)}
+      {field('x', 'From left', 0, Math.floor(size.width))}
+      {field('y', 'From top', 0, Math.floor(size.height))}
       <Button type="submit" variant="gray" size="sm">
         Place here
       </Button>
@@ -641,7 +644,7 @@ function PageTextTab({ template, mapping, setMapping }: { template: FormTemplate
             key={page}
             label={`Page ${page}`}
             htmlFor={id}
-            help={!own ? 'Reading the PDF…' : own.length ? `The PDF has its own text (${own.length} ${own.length === 1 ? 'line' : 'lines'}). Anything typed here is read instead.` : 'A scan with no text of its own.'}
+            help={own === null ? 'Couldn’t read this page of the PDF. If it’s a scan, type what it says.' : !own ? 'Reading the PDF…' : own.length ? `The PDF has its own text (${own.length} ${own.length === 1 ? 'line' : 'lines'}). Anything typed here is read instead.` : 'A scan with no text of its own.'}
           >
             <TextArea id={id} aria-describedby={`${id}-help`} rows={own?.length ? 3 : 10} value={mapping.pageText?.[page] ?? ''} onChange={(e) => set(page, e.target.value)} />
           </Field>
@@ -842,7 +845,10 @@ function PublishSheet({ template, onClose, onAddText, onPublish }: { template: F
   const [busy, setBusy] = useState(false);
   const missingSigners = template.mapping.placements.length === 0;
   const text = usePageText(template, template.pageCount);
-  const unread = Object.keys(text).map(Number).filter((page) => !text[page].length && !template.mapping.pageText?.[page]?.trim());
+  const untyped = Array.from({ length: template.pageCount }, (_, i) => i + 1).filter((page) => !template.mapping.pageText?.[page]?.trim());
+  const checking = untyped.some((page) => text[page] === undefined);
+  const unchecked = untyped.filter((page) => text[page] === null);
+  const unread = untyped.filter((page) => text[page]?.length === 0);
   return (
     <Sheet
       title={`Publish ${template.formNumber} Rev ${template.revision}`}
@@ -852,7 +858,7 @@ function PublishSheet({ template, onClose, onAddText, onPublish }: { template: F
           <Button variant="gray" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="filled" busy={busy} onClick={async () => (setBusy(true), await onPublish(when === 'now' ? today : date))}>
+          <Button variant="filled" busy={busy} disabled={checking} onClick={async () => (setBusy(true), await onPublish(when === 'now' ? today : date))}>
             {when === 'now' ? 'Publish now' : 'Schedule'}
           </Button>
         </>
@@ -880,6 +886,17 @@ function PublishSheet({ template, onClose, onAddText, onPublish }: { template: F
           <div className="banner">
             <Icon name="warning" size={18} />
             No signature tabs are placed. Signers won’t have anywhere to sign in DocuSign.
+          </div>
+        )}
+        {checking && (
+          <p className="t-footnote c3" role="status">
+            Checking the PDF for pages with no text…
+          </p>
+        )}
+        {unchecked.length > 0 && (
+          <div className="banner">
+            <Icon name="warning" size={18} />
+            Couldn’t check {unchecked.length === 1 ? `page ${unchecked[0]}` : `pages ${unchecked.join(', ')}`} for text. A scan needs its text typed on the Page text tab, or a screen reader can’t read it.
           </div>
         )}
         {unread.length > 0 && (

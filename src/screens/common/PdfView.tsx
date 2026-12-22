@@ -51,16 +51,21 @@ function PageCanvas({ template, page, width, onSize }: { template: FormTemplate;
   return <canvas ref={ref} style={{ display: 'block' }} aria-hidden="true" />;
 }
 
-/** The text in each page of the PDF, once it's read. No lines: the page is a scan. */
+/** The text in each page of the PDF, once it's read. No lines: the page is a scan. Null: it couldn't be read. */
 export function usePageText(template: FormTemplate, pages: number) {
   const services = useServices();
-  const [text, setText] = useState<Record<number, TextLine[]>>({});
+  const [text, setText] = useState<Record<number, TextLine[] | null>>({});
   useEffect(() => {
     let live = true;
     setText({});
     loadPdf(template.id, () => services.templates.getPdf(template))
-      .then((doc) => Promise.all(Array.from({ length: Math.min(pages, doc.numPages) }, (_, i) => pageText(doc, i + 1).then((lines) => live && setText((t) => ({ ...t, [i + 1]: lines }))))))
-      .catch(() => undefined);
+      .then((doc) => {
+        for (let page = 1; page <= pages; page++)
+          pageText(doc, page)
+            .catch(() => null)
+            .then((lines) => live && setText((t) => ({ ...t, [page]: lines })));
+      })
+      .catch(() => live && setText(Object.fromEntries(Array.from({ length: pages }, (_, i) => [i + 1, null]))));
     return () => {
       live = false;
     };

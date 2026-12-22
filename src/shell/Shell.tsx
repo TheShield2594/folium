@@ -269,8 +269,12 @@ export function Shell({ children }: { children: ReactNode }) {
     // A new screen takes focus, so keyboard and screen-reader users start at its top
     // instead of back in the sidebar. A screen that focuses a field itself goes after this.
     if (firstPath.current) firstPath.current = false;
-    else if (!main.current?.contains(document.activeElement)) main.current?.focus({ preventScroll: true });
-  }, [location.pathname]);
+    else {
+      // However it got here (the search palette too), the drawer closes; the effect below then moves focus.
+      setSidebar(false);
+      if (!main.current?.contains(document.activeElement)) main.current?.focus({ preventScroll: true });
+    }
+  }, [location.pathname, setSidebar]);
 
   // As a drawer, the open sidebar takes focus and the screen behind it is inert. Escape or
   // the scrim closes it and goes back to its button; a link goes on to its screen.
@@ -299,7 +303,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className="app" data-sidebar={sidebarOpen ? 'open' : undefined}>
-      <a className="skip-link" href="#main" onClick={(e) => (e.preventDefault(), main.current?.focus())}>
+      <a className="skip-link" href="#main" inert={drawer} onClick={(e) => (e.preventDefault(), main.current?.focus())}>
         Skip to content
       </a>
       <Sidebar />

@@ -95,3 +95,14 @@ test('publishing a scan without its text says so', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Add the text' }).click();
   await expect(page.getByRole('heading', { name: 'Page text' })).toBeVisible();
 });
+
+test('publishing says so when the PDF could not be checked for text', async ({ page }) => {
+  await page.route('**/pdf.worker*', (r) => r.abort());
+  await openAs(page, ADMIN);
+  await go(page, '/admin/templates');
+  await page.getByRole('link', { name: 'Charitable gift annuity application' }).click();
+  await page.getByRole('button', { name: 'Add overlay field' }).click();
+  await page.getByRole('button', { name: 'Place here' }).click();
+  await page.getByRole('button', { name: 'Publish…' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Couldn’t check page 1 for text');
+});

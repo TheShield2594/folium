@@ -130,7 +130,11 @@ export function ReviewScreen() {
     const { [key]: _done, ...rest } = useApp.getState().packet.snapshot ?? {};
     setPacket({ snapshot: rest });
   }
-  const selectedField: FieldState | undefined = useMemo(() => fill?.fields.find((f) => f.key === editorKey) ?? view?.fills.flatMap((f) => f.fields).find((f) => f.key === editorKey), [fill, view, editorKey]);
+  const selectedField: FieldState | undefined = useMemo(() => {
+    // Fields sharing a key can be locked one by one: open one that can be edited, if there is one.
+    const pick = (fields: FieldState[] = []) => fields.find((f) => f.key === editorKey && !f.locked) ?? fields.find((f) => f.key === editorKey);
+    return pick(fill?.fields) ?? pick(view?.fills.flatMap((f) => f.fields));
+  }, [fill, view, editorKey]);
 
   // Jump to the form + field for a key (from checks or the inputs list). `formId` is a
   // packet item id, or a template id for checks that only know the form.
@@ -557,6 +561,7 @@ export function ReviewScreen() {
               onClose={() => (setSelected(undefined), setEditorKey(undefined))}
               usedOn={view.fills.filter((f) => f.fields.some((x) => x.key === selectedField.key)).map(formLabel)}
               choices={choicesFor(selectedField.key)}
+              describedBy={checkIdsFor(selectedField.key)}
               onReport={() => setReporting({ itemId: selectedField.itemId, fieldKeys: [selectedField.mapping.pdfField] })}
             />
           )}
@@ -677,7 +682,7 @@ export function ReviewScreen() {
               <ul className="prov">
                 {filledFields(fill.fields, needs.map((n) => n.key)).map((f) => (
                   <li key={f.key}>
-                    <button type="button" className="prov-row" onClick={() => focusKey(f.key, f.itemId)}>
+                    <button type="button" className="prov-row" data-key={f.key} onClick={() => focusKey(f.key, f.itemId)}>
                       <span>{choicesFor(f.key).length > 1 ? choiceQuestion(f.mapping.source, f.label) : f.label}</span>
                       <span>{f.origin === 'edited' ? 'Changed by you' : f.sourceLabel}</span>
                     </button>

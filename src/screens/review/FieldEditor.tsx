@@ -145,6 +145,7 @@ export function FieldEditor({
   onClose,
   usedOn,
   choices,
+  describedBy,
   onReport,
 }: {
   field: FieldState;
@@ -153,6 +154,8 @@ export function FieldEditor({
   onClose: () => void;
   usedOn: string[];
   choices?: { value: string; label: string }[];
+  /** Ids of the open checks about this field. */
+  describedBy?: string;
   /** "Something wrong with this field?": report a problem with the form, this field picked. */
   onReport?: () => void;
 }) {
@@ -160,12 +163,12 @@ export function FieldEditor({
   const kind = sourceKind(field.mapping.source);
   const fromCrm = kind === 'crm';
   return (
-    <section id="field-editor" className="card card-pad stack-3" aria-label={`Edit ${field.label}`} style={{ boxShadow: '0 0 0 2px var(--ev-royal), var(--shadow-2)' }}>
+    <section id="field-editor" data-key={field.key} className="card card-pad stack-3" aria-label={`Edit ${field.label}`} style={{ boxShadow: '0 0 0 2px var(--ev-royal), var(--shadow-2)' }}>
       <div className="row">
         <span className="grow t-caption c3">SELECTED FIELD</span>
         <IconButton icon="x" label="Done" size={15} onClick={onClose} />
       </div>
-      <FieldInput field={field} value={value ?? field.value} onChange={(v) => onChange(v)} choices={choices} />
+      <FieldInput field={field} value={value ?? field.value} onChange={(v) => onChange(v)} choices={choices} describedBy={describedBy} />
       <div className="row wrap" style={{ gap: 6 }}>
         <Badge tone={field.origin === 'edited' || field.origin === 'advisor' ? 'info' : field.missing ? 'warn' : 'accent'}>
           {field.origin === 'edited' ? 'Changed on this form' : field.sourceLabel}

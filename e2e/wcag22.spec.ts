@@ -50,6 +50,20 @@ test.describe('narrow window', () => {
     await page.keyboard.press('Escape');
     await expect(open).toBeFocused();
 
+    // Nor can Shift+Tab reach the skip link, which has nowhere to go while it's open.
+    await open.click();
+    await expect.poll(inSidebar).toBe(true);
+    await page.keyboard.press('Shift+Tab');
+    expect(await page.evaluate(() => document.activeElement?.className)).not.toContain('skip-link');
+
+    // The search palette closes it too, and focus goes on to the new screen.
+    await page.locator('#sidebar').focus();
+    await page.keyboard.press('Control+k');
+    await page.getByRole('dialog').getByRole('combobox').fill('Settings');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('main[data-route="/settings"]')).toBeFocused();
+    await expect(page.locator('.app')).not.toHaveAttribute('data-sidebar', 'open');
+
     // A link closes it and goes on to the screen, even the one already showing.
     for (let i = 0; i < 2; i++) {
       await open.click();
@@ -100,11 +114,17 @@ test('every PDF box has a full-size way to edit it (2.5.8)', async ({ page }) =>
   expect(rest.length).toBeGreaterThan(0);
   expect(await rows.count()).toBeGreaterThanOrEqual(rest.length);
   for (const row of await rows.all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(24);
-  // A row opens its field's input and puts the keyboard there.
-  await rows.filter({ hasText: 'Owner name' }).click();
+  // Each row opens its own field's input and puts the keyboard there; together they reach the rest.
   const editor = page.locator('#field-editor');
-  await expect(editor).toHaveAccessibleName('Edit Owner name');
-  await expect(editor.locator('input').first()).toBeFocused();
+  const reached: string[] = [];
+  for (const row of await rows.all()) {
+    await row.click();
+    const key = (await row.getAttribute('data-key'))!;
+    reached.push(key);
+    await expect(editor).toHaveAttribute('data-key', key);
+    await expect(editor.locator('input, select').first()).toBeFocused();
+  }
+  expect(rest.map(([key]) => key).filter((key) => !reached.includes(key))).toEqual([]);
 });
 
 test("the PDF's printed text is read in order with its fields (1.1.1)", async ({ page }) => {
